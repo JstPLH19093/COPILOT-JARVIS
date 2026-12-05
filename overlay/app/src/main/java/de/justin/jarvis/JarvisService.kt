@@ -13,6 +13,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -272,19 +273,50 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (s == null) { setStatus("Spracherkennung startet nicht"); startWake(); return }
         sr = s
         var speechStarted = false
+        var softStopped = false
+        // Eigene Sprechende-Erkennung: Manche Handys (und Emulatoren) melden nie „Ende der Sprache“.
+        // Wir messen selbst die Lautstärke und beenden die Aufnahme nach kurzer Stille.
+        var floor = Float.MAX_VALUE
+        var lastLoud = 0L
+        var loudSeen = false
+        val readyAt = SystemClock.elapsedRealtime()
+        fun softStop(reason: String) {
+            if (sr !== s || state != S.COMMAND || softStopped) return
+            softStopped = true
+            Log.i(TAG, "endpoint: $reason – Aufnahme beendet")
+            try { s.stopListening() } catch (_: Exception) {}
+        }
         val watchdog = Runnable {
-            // Falls die Erkennung hängen bleibt: abbrechen statt ewig „Ich höre …“
+            // Letzte Sicherung, falls auch nach stopListening kein Ergebnis kommt
             if (sr === s && state == S.COMMAND) {
-                Log.w(TAG, "Spracherkennung hing – Abbruch (speechStarted=$speechStarted)")
+                if (softStopped) Log.i(TAG, "endpoint: kein Ergebnis nach dem Stopp – zurück zum Weckwort")
+                else Log.w(TAG, "Spracherkennung hing – Abbruch (speechStarted=$speechStarted)")
                 finish(s)
+                if (softStopped) { setStatus("Nichts verstanden"); startWake(); return@Runnable }
                 if (!speechStarted && attempt == 0) main.postDelayed({ startCommand(1) }, 500)
                 else { setStatus("Nichts gehört"); startWake() }
+            }
+        }
+        val silenceCheck = object : Runnable {
+            override fun run() {
+                if (sr !== s || state != S.COMMAND || softStopped) return
+                val now = SystemClock.elapsedRealtime()
+                when {
+                    loudSeen && now - lastLoud > 1_400 -> softStop("Stille nach dem Sprechen")
+                    !loudSeen && now - readyAt > 6_000 -> softStop("keine Sprache gehört")
+                    now - readyAt > 12_000 -> softStop("Höchstdauer erreicht")
+                }
+                if (softStopped) {
+                    main.removeCallbacks(watchdog)
+                    main.postDelayed(watchdog, 3_000)
+                } else main.postDelayed(this, 200)
             }
         }
         s.setRecognitionListener(object : android.speech.RecognitionListener {
             override fun onResults(results: Bundle?) {
                 if (sr !== s) return
                 main.removeCallbacks(watchdog)
+                main.removeCallbacks(silenceCheck)
                 val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 finish(s)
                 if (t.isNullOrBlank()) { setStatus("Nichts verstanden"); startWake() } else handleText(t)
@@ -292,11 +324,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             override fun onError(error: Int) {
                 if (sr !== s) return
                 main.removeCallbacks(watchdog)
+                main.removeCallbacks(silenceCheck)
                 finish(s)
                 Log.w(TAG, "Spracherkennung Fehler $error (Versuch $attempt)")
                 val retry = error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT ||
                     error == SpeechRecognizer.ERROR_AUDIO || error == 11 /* ERROR_SERVER_DISCONNECTED */
-                if (retry && attempt == 0) {
+                if (retry && attempt == 0 && !softStopped) {
                     main.postDelayed({ startCommand(1) }, 700)
                     return
                 }
@@ -312,19 +345,22 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             override fun onReadyForSpeech(params: Bundle?) { setStatus("Ich höre … sprich jetzt") }
             override fun onBeginningOfSpeech() {
                 speechStarted = true
-                main.removeCallbacks(watchdog)
-                main.postDelayed(watchdog, 15_000)
             }
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onRmsChanged(rmsdB: Float) {
+                if (rmsdB < floor) floor = rmsdB
+                // deutlich lauter als das Grundrauschen = es wird gesprochen
+                if (rmsdB > floor + 5f && rmsdB > 2f) { loudSeen = true; lastLoud = SystemClock.elapsedRealtime() }
+            }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {
-                // Nach dem Sprechen höchstens 8 s auf das Ergebnis warten
+                // Nach dem Sprechen höchstens 5 s auf das Ergebnis warten
+                main.removeCallbacks(silenceCheck)
                 main.removeCallbacks(watchdog)
-                main.postDelayed(watchdog, 8_000)
+                main.postDelayed(watchdog, 5_000)
             }
             override fun onPartialResults(partialResults: Bundle?) {
                 partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    ?.let { if (it.isNotBlank()) setStatus("„$it …“") }
+                    ?.let { if (it.isNotBlank()) { loudSeen = true; lastLoud = SystemClock.elapsedRealtime(); setStatus("„$it …“") } }
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
@@ -336,9 +372,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_200L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_000L)
         try {
             s.startListening(i)
-            main.postDelayed(watchdog, 9_000)
+            main.postDelayed(silenceCheck, 400)
+            main.postDelayed(watchdog, 16_000)
         } catch (e: Exception) {
             Log.e(TAG, "startListening", e)
             finish(s)
