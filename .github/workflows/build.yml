@@ -56,6 +56,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
           script: bash smoke.sh "$D/app/build/outputs/apk/debug/app-debug.apk"
       - name: Fehlerprotokoll speichern
         if: failure()
