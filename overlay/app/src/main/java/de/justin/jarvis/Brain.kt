@@ -10,6 +10,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** API-Fehler mit HTTP-Code, damit wir bei Überlastung ausweichen können. */
+class ApiException(val code: Int, message: String) : IOException(message)
+
 /**
  * Versteht Befehle: mit Gemini (kostenloser Schlüssel), Claude (optional)
  * oder offline mit festen Sätzen, wenn kein Schlüssel eingetragen ist.
@@ -48,10 +51,12 @@ class Brain(private val ctx: Context) {
             if (mode == "gemini") gemini(userText) else claude(userText)
         } catch (e: Exception) {
             history = JSONArray()
-            if (e is java.net.SocketTimeoutException || e is java.net.UnknownHostException || e is java.net.ConnectException ||
-                (e.message ?: "").contains("timeout", true)) {
+            val overloaded = e is ApiException && e.code in setOf(429, 500, 502, 503, 504)
+            if (overloaded || e is java.net.SocketTimeoutException || e is java.net.UnknownHostException ||
+                e is java.net.ConnectException || (e.message ?: "").contains("timeout", true)) {
                 val local = offline(text)
                 if (!local.startsWith(OFFLINE_HELP)) local
+                else if (overloaded) "Die KI ist gerade überlastet, versuch es gleich nochmal. Einfache Befehle wie Antworte Lynn oder Navigiere nach Hause gehen trotzdem."
                 else "Ich erreiche die KI gerade nicht, das Internet ist zu langsam. Einfache Befehle wie Antworte Lynn oder Navigiere nach Hause gehen trotzdem."
             } else throw e
         }
@@ -67,11 +72,7 @@ class Brain(private val ctx: Context) {
                 .put("contents", history)
                 .put("tools", Actions.geminiDefs)
                 .put("generationConfig", JSONObject().put("maxOutputTokens", 800))
-            val model = Prefs.geminiModel(ctx)
-            val r = post(
-                "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
-                mapOf("x-goog-api-key" to Prefs.geminiKey(ctx)), body, "Gemini", model
-            )
+            val r = geminiCall(body)
             val content = r.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")
                 ?: return "Gemini hat keine Antwort geliefert, versuch es nochmal."
             if (!content.has("role")) content.put("role", "model")
@@ -96,6 +97,27 @@ class Brain(private val ctx: Context) {
         }
         history = JSONArray()
         return "Das hat zu lange gedauert, versuch es bitte nochmal."
+    }
+
+    /** Probiert bei Überlastung (503/500/429) oder unbekanntem Modell automatisch andere Gemini-Modelle. */
+    private fun geminiCall(body: JSONObject): JSONObject {
+        val models = listOf(Prefs.geminiModel(ctx), "gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-flash-latest").distinct()
+        var lastError: Exception? = null
+        for ((i, model) in models.withIndex()) {
+            try {
+                return post(
+                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+                    mapOf("x-goog-api-key" to Prefs.geminiKey(ctx)), body, "Gemini", model
+                )
+            } catch (e: ApiException) {
+                if (e.code !in setOf(404, 429, 500, 502, 503, 504)) throw e
+                lastError = e
+                if (i < models.lastIndex) Thread.sleep(400)
+            } catch (e: java.net.SocketTimeoutException) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IOException("Gemini nicht erreichbar")
     }
 
     // ---------------- Claude ----------------
@@ -269,10 +291,11 @@ Jetzt: $now. Zuhause: $home. Arbeit: $work.
         val txt = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         c.disconnect()
         if (code == 401 || code == 403 || (code == 400 && txt.contains("API key", true)))
-            throw IOException("Der $who-Schlüssel stimmt nicht.")
-        if (code == 404) throw IOException("Das Modell $model gibt es nicht. Lass das Modellfeld leer oder trag ein anderes ein.")
-        if (code == 429) throw IOException("Zu viele Anfragen, kurz warten.")
-        if (code >= 400) throw IOException("$who-Fehler $code: ${txt.take(160)}")
+            throw ApiException(code, "Der $who-Schlüssel stimmt nicht.")
+        if (code == 404) throw ApiException(code, "Das Modell $model gibt es nicht. Lass das Modellfeld leer oder trag ein anderes ein.")
+        if (code == 429) throw ApiException(code, "Zu viele Anfragen, kurz warten.")
+        if (code == 503 || code == 500 || code == 502 || code == 504) throw ApiException(code, "$who ist gerade überlastet.")
+        if (code >= 400) throw ApiException(code, "$who-Fehler $code: ${txt.take(160)}")
         return JSONObject(txt)
     }
 }
