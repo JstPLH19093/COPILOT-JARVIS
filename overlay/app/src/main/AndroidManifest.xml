@@ -59,5 +59,7 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <receiver android:name=".TestReplyReceiver" android:exported="false" />
     </application>
 </manifest>
