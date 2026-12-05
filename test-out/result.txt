@@ -1,0 +1,28 @@
+OK    Stimmenliste wird geliefert
+OK    Weckwort-Modell geladen und aktiv
+OK    Uhrzeit offline
+OK    Timer
+OK    Antworten mit Emoji vorbereitet
+OK    Antwort verworfen mit nein
+OK    Abbrechen
+OK    Fehlende Heimadresse erklärt
+OK    Sprache/Tempo/Tonhöhe übernommen
+OK    KI aus = offline trotz Schlüssel
+OK    KI-Fehler sauber gemeldet
+OK    Feste Befehle sofort, auch mit KI an
+OK    Schnellweg ohne KI genutzt
+OK    Nachrichtenzugriff aktiv
+OK    Nachricht mit verstecktem Antwort-Knopf erkannt
+OK    Nachricht vorgelesen
+OK    Ähnlicher Name gefunden (Linn = Lynn)
+OK    Antwort wirklich gesendet
+OK    Senden bestätigt
+OK    Stopp beendet Jarvis
+OK    Dienst wirklich beendet
+OK    Spracherkennung kehrt nach dem Zuhören zurück (2x, auch direkt nach dem Start)
+OK    Stimme gewechselt (de-de-x-deb-local)
+OK    Vollbild: Status- und Navigationsleiste ausgeblendet
+OK    Zuhören endet sauber ohne Notfall-Abbruch
+Zuhören bis wieder bereit: max 8.3 s (3 Mal)
+OK    Zuhören dauert höchstens 10 s
+OK    Kein Absturz
