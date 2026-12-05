@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Jarvis</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#050b14;--panel:rgba(10,28,44,.78);--line:rgba(0,229,255,.38);--cy:#19e3ff;--cy2:#7ff3ff;--ink:#eaf9ff;--mute:#7fa3b5;--hot:#ff4d6d;--ok:#2cf5a6}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.4 Rajdhani,"Segoe UI",Roboto,sans-serif;overflow:hidden;
+  background-image:linear-gradient(rgba(0,229,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,.04) 1px,transparent 1px),radial-gradient(ellipse at 50% 0,rgba(0,140,200,.25),transparent 60%);
+  background-size:28px 28px,28px 28px,100% 100%}
+.app{display:flex;flex-direction:column;height:100%}
+main{flex:1;overflow-y:auto;padding:14px 14px 24px}
+.view{display:none}.view.on{display:block;animation:fade .25s}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+h1{font:700 20px Orbitron,sans-serif;letter-spacing:.18em;color:var(--cy2);text-shadow:0 0 12px rgba(25,227,255,.6)}
+h2{font:600 20px Rajdhani,sans-serif;color:#fff;text-align:center;margin-bottom:10px;letter-spacing:.02em}
+.top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px;border-bottom:1px solid rgba(0,229,255,.15)}
+.clock{font:600 22px Orbitron,sans-serif;color:var(--cy)}
+.chip{font:600 12px Orbitron,sans-serif;letter-spacing:.08em;padding:4px 10px;border:1px solid var(--line);border-radius:20px;color:var(--cy2);text-transform:uppercase}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px;position:relative;
+  box-shadow:0 0 22px rgba(0,200,255,.12),inset 0 0 30px rgba(0,200,255,.05)}
+.panel::before{content:"";position:absolute;top:-1px;left:22px;width:60px;height:2px;background:var(--cy);box-shadow:0 0 10px var(--cy);border-radius:2px}
+.lbl{font:600 11px Orbitron,sans-serif;letter-spacing:.12em;color:var(--mute);text-transform:uppercase}
+.big{font:700 34px Orbitron,sans-serif;color:var(--cy);text-shadow:0 0 14px rgba(25,227,255,.55);line-height:1.1}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.tile{background:rgba(6,22,36,.85);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.tile .big{font-size:28px}
+.mode{font:700 18px Orbitron,sans-serif;color:var(--cy2);margin-top:4px}
+/* Orb */
+.orbbox{display:flex;flex-direction:column;align-items:center;padding:6px 0 2px}
+.orb{position:relative;width:min(70vw,260px);aspect-ratio:1;border:0;background:none;border-radius:50%}
+.orb svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.spin{transform-origin:100px 100px;animation:spin 18s linear infinite}
+.spin2{transform-origin:100px 100px;animation:spin 9s linear infinite reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+.core{transition:r .3s}
+.phase-listen .core{animation:pulse .8s ease-in-out infinite}
+.phase-think .spin{animation-duration:2.5s}
+@keyframes pulse{50%{opacity:.55}}
+.wave{display:flex;align-items:center;justify-content:center;gap:3px;height:54px;width:100%;margin-top:4px}
+.wave i{display:block;width:3px;border-radius:2px;background:var(--cy);box-shadow:0 0 6px var(--cy);height:6px;transition:height .12s}
+.hands{font:700 22px Orbitron,sans-serif;letter-spacing:.06em;color:var(--cy);text-shadow:0 0 14px rgba(25,227,255,.7);margin-top:6px;text-align:center}
+.status{color:var(--ink);text-align:center;min-height:2.6em;margin-top:6px;font-size:17px}
+.cmds{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:6px}
+.cmd{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 10px;border:1px solid rgba(0,229,255,.18);border-radius:10px;background:rgba(0,40,60,.35);color:var(--ink);font:600 15px Rajdhani,sans-serif;text-align:left}
+.cmd b{color:var(--cy);font-size:20px}
+.cmds-title{font:600 13px Orbitron,sans-serif;letter-spacing:.1em;color:var(--cy);text-align:center}
+.btn{display:block;width:100%;min-height:52px;border-radius:12px;border:1px solid var(--cy);background:linear-gradient(180deg,rgba(25,227,255,.25),rgba(25,227,255,.08));color:#fff;font:700 15px Orbitron,sans-serif;letter-spacing:.08em;box-shadow:0 0 16px rgba(25,227,255,.3);margin-top:8px}
+.btn.stop{border-color:var(--hot);background:linear-gradient(180deg,rgba(255,77,109,.25),rgba(255,77,109,.06));box-shadow:0 0 16px rgba(255,77,109,.3)}
+.btn.small{min-height:44px;font-size:12px}
+/* Chat */
+.msgs{display:flex;flex-direction:column;gap:10px;min-height:50vh}
+.b{max-width:85%;padding:10px 13px;border-radius:14px;font-size:17px}
+.b.du{align-self:flex-end;background:rgba(25,227,255,.16);border:1px solid var(--line);border-bottom-right-radius:4px}
+.b.jarvis{align-self:flex-start;background:rgba(10,30,48,.95);border:1px solid rgba(0,229,255,.2);border-bottom-left-radius:4px}
+.b small{display:block;color:var(--mute);font-size:12px;margin-top:3px}
+.empty{color:var(--mute);text-align:center;padding:26px 10px}
+.ask{display:flex;gap:8px;padding:10px 14px;border-top:1px solid rgba(0,229,255,.15);background:rgba(5,11,20,.95)}
+.ask input{flex:1;min-height:48px;border-radius:24px;border:1px solid var(--line);background:rgba(10,28,44,.9);color:var(--ink);padding:0 16px;font:500 17px Rajdhani,sans-serif;outline:none}
+.round{width:48px;height:48px;border-radius:50%;border:1px solid var(--cy);background:rgba(25,227,255,.15);color:var(--cy);display:grid;place-items:center;flex:none}
+.round svg{width:22px;height:22px}
+/* Inbox / Kalender */
+.item{display:flex;gap:12px;align-items:center;padding:11px 4px;border-bottom:1px solid rgba(0,229,255,.12)}
+.item:last-child{border:0}
+.ico{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);display:grid;place-items:center;color:var(--cy);flex:none;box-shadow:0 0 10px rgba(25,227,255,.2)}
+.ico svg{width:22px;height:22px}
+.it{flex:1;min-width:0}
+.it b{display:block;font-size:17px;color:#fff}
+.it span{display:block;color:var(--mute);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{color:var(--cy);font:600 12px Orbitron,sans-serif;text-align:right;flex:none}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;margin-top:6px}
+.cal div{padding:7px 0;border-radius:6px;font-size:15px;border:1px solid rgba(0,229,255,.08)}
+.cal .h{color:var(--mute);font:600 11px Orbitron,sans-serif;border:0}
+.cal .x{color:rgba(127,163,181,.3)}
+.cal .t{border-color:var(--cy);box-shadow:0 0 10px rgba(25,227,255,.4);color:#fff}
+.cal .e{background:rgba(25,227,255,.18)}
+.month{font:700 16px Orbitron,sans-serif;color:var(--cy);letter-spacing:.06em}
+.ev{border-left:3px solid var(--cy);padding:8px 10px;margin-top:8px;background:rgba(0,40,60,.35);border-radius:0 8px 8px 0}
+/* Setup */
+.check{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(0,229,255,.1)}
+.check:last-child{border:0}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--hot);box-shadow:0 0 8px var(--hot);flex:none}
+.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.check button{min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:rgba(25,227,255,.1);color:var(--cy2);font:600 13px Rajdhani,sans-serif}
+.field{margin-top:10px}
+.field label{display:block;color:var(--mute);font-size:14px;margin-bottom:3px}
+.field input{width:100%;min-height:46px;border-radius:10px;border:1px solid var(--line);background:rgba(6,20,32,.9);color:var(--ink);padding:0 12px;font:500 16px Rajdhani,sans-serif;outline:none}
+.toggle{display:flex;justify-content:space-between;align-items:center;margin-top:12px;min-height:44px}
+.toggle input{width:22px;height:22px;accent-color:var(--cy)}
+.hint{color:var(--mute);font-size:14px;margin-top:8px}
+a.link{color:var(--cy)}
+/* Tabs */
+nav{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid rgba(0,229,255,.2);background:rgba(4,10,18,.97)}
+nav button{background:none;border:0;color:var(--mute);min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 11px Orbitron,sans-serif;letter-spacing:.04em;position:relative}
+nav button svg{width:22px;height:22px}
+nav button.on{color:var(--cy);text-shadow:0 0 8px var(--cy)}
+nav button.on::before{content:"";position:absolute;top:0;left:25%;right:25%;height:2px;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+.badge{position:absolute;top:8px;right:22%;background:var(--hot);color:#fff;border-radius:9px;font:700 10px Rajdhani;min-width:17px;height:17px;display:none;place-items:center;padding:0 4px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <h1>J.A.R.V.I.S.</h1>
+    <div style="display:flex;gap:10px;align-items:center"><span class="chip" id="modeChip">offline</span><span class="clock" id="clock">--:--</span></div>
+  </header>
+
+  <main id="main">
+    <!-- COCKPIT -->
+    <section class="view on" id="v-home">
+      <div class="panel">
+        <h2>Voice as core interaction</h2>
+        <div class="orbbox" id="orbbox">
+          <button class="orb" id="orb" aria-label="Sprechen">
+            <svg viewBox="0 0 200 200">
+              <defs>
+                <radialGradient id="g1" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#bff8ff" stop-opacity=".95"/><stop offset=".35" stop-color="#19e3ff" stop-opacity=".55"/><stop offset="1" stop-color="#0a3a5a" stop-opacity="0"/></radialGradient>
+                <filter id="gl"><feGaussianBlur stdDeviation="2.2"/></filter>
+              </defs>
+              <ellipse cx="100" cy="178" rx="62" ry="10" fill="none" stroke="#19e3ff" stroke-opacity=".5"/>
+              <ellipse cx="100" cy="178" rx="44" ry="6" fill="#19e3ff" fill-opacity=".25" filter="url(#gl)"/>
+              <g class="spin"><circle cx="100" cy="95" r="80" fill="none" stroke="#19e3ff" stroke-opacity=".35" stroke-dasharray="2 6"/><g id="dots"></g></g>
+              <g class="spin2"><circle cx="100" cy="95" r="66" fill="none" stroke="#19e3ff" stroke-opacity=".5" stroke-dasharray="40 14 4 14"/></g>
+              <circle class="core" cx="100" cy="95" r="54" fill="url(#g1)"/>
+              <circle cx="100" cy="95" r="54" fill="none" stroke="#7ff3ff" stroke-opacity=".7"/>
+              <g transform="translate(100 95)" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round">
+                <rect x="-9" y="-26" width="18" height="34" rx="9" fill="rgba(255,255,255,.15)"/>
+                <path d="M-18 0a18 18 0 0 0 36 0M0 18v10"/>
+              </g>
+            </svg>
+          </button>
+          <div class="wave" id="wave"></div>
+          <div class="hands">HANDS-FREE CONTROL</div>
+          <div class="status" id="status">Tippe auf den Kern oder sag „Jarvis“.</div>
+        </div>
+        <button class="btn" id="toggle">JARVIS STARTEN</button>
+      </div>
+
+      <div class="tiles">
+        <div class="tile"><div class="lbl">Neue Nachrichten</div><div class="big" id="tMsgs">0</div></div>
+        <div class="tile"><div class="lbl">Befehle heute</div><div class="big" id="tCmds">0</div></div>
+        <div class="tile"><div class="lbl">Termine heute</div><div class="big" id="tCal">0</div></div>
+        <div class="tile"><div class="lbl">KI-Modus</div><div class="mode" id="tMode">Offline</div></div>
+      </div>
+
+      <div class="panel">
+        <div class="cmds-title">VOICE COMMANDS</div>
+        <div class="cmds" id="cmds"></div>
+      </div>
+    </section>
+
+    <!-- CHAT -->
+    <section class="view" id="v-chat">
+      <div class="panel"><h2>AI Chat</h2><div class="msgs" id="msgs"></div></div>
+    </section>
+
+    <!-- INBOX -->
+    <section class="view" id="v-inbox">
+      <div class="panel"><h2>Nachrichten</h2><div id="inbox"></div>
+        <p class="hint">Tippe auf einen Chat, damit Jarvis ihn vorliest. Antworten per Stimme: „Antworte Lynn: …“</p></div>
+    </section>
+
+    <!-- KALENDER -->
+    <section class="view" id="v-cal">
+      <div class="panel"><h2>Calendar &amp; Scheduling</h2>
+        <div class="month" id="month"></div>
+        <div class="cal" id="calgrid"></div>
+      </div>
+      <div class="panel"><div class="lbl">Kommende Termine</div><div id="events"></div>
+        <button class="btn small" id="calTalk">TERMINE VORLESEN</button></div>
+    </section>
+
+    <!-- SETUP -->
+    <section class="view" id="v-setup">
+      <div class="panel"><h2>Einrichtung</h2><div id="checks"></div></div>
+      <div class="panel"><h2>KI-Schlüssel</h2>
+        <p class="hint" style="margin-top:0">Ohne Schlüssel läuft Jarvis im Offline-Modus mit festen Befehlen. Für freie Sätze: kostenlosen Gemini-Schlüssel holen (nur Google-Konto nötig).</p>
+        <button class="btn small" id="aistudio">GEMINI-SCHLÜSSEL HOLEN</button>
+        <div class="field"><label>Gemini-API-Schlüssel (kostenlos)</label><input id="s-geminiKey" placeholder="AIza…" autocomplete="off"></div>
+        <div class="field"><label>Gemini-Modell (leer = Standard)</label><input id="s-geminiModel" placeholder="gemini-flash-latest" autocomplete="off"></div>
+        <div class="field"><label>Claude-API-Schlüssel (optional, kostenpflichtig)</label><input id="s-apiKey" placeholder="sk-ant-…" autocomplete="off"></div>
+        <div class="field"><label>Adresse Zuhause</label><input id="s-home" autocomplete="off"></div>
+        <div class="field"><label>Adresse Arbeit</label><input id="s-work" autocomplete="off"></div>
+        <label class="toggle"><span>Neue Nachrichten automatisch ansagen</span><input type="checkbox" id="s-announce"></label>
+        <button class="btn" id="save">SPEICHERN</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="ask" id="askbar" style="display:none">
+    <input id="q" placeholder="Nachricht an Jarvis …" enterkeyhint="send">
+    <button class="round" id="sendBtn" aria-label="Senden"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg></button>
+    <button class="round" id="micBtn" aria-label="Sprechen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  </div>
+
+  <nav id="nav">
+    <button class="on" data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Cockpit</button>
+    <button data-v="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v11H9l-5 4z"/></svg>Chat</button>
+    <button data-v="inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Inbox<span class="badge" id="badge"></span></button>
+    <button data-v="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Kalender</button>
+    <button data-v="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Setup</button>
+  </nav>
+</div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const J = window.Jarvis || {state:()=>JSON.stringify({running:false,status:'Vorschau',phase:'wake',mode:'offline',commands:3,checks:{},settings:{},log:[{who:'du',text:'Was hat Lynn geschrieben?',time:Date.now()},{who:'jarvis',text:'Lynn schreibt: Bist du bald da? Willst du antworten?',time:Date.now()}],chats:[{app:'WhatsApp',title:'Lynn',last:'Bist du bald da?',min:2,count:1}],calendar:[]}),toggle(){},talk(){},send(){},save(){},open(){},downloadModel(){}};
+let S = {}, view = 'home', settingsLoaded = false;
+
+/* Orb-Partikel und Wellenbalken */
+$('#dots').innerHTML = Array.from({length:42}, (_, i) => {
+  const a = i * 2.4, r = 60 + (i % 5) * 4.5;
+  return `<circle cx="${(100 + Math.cos(a) * r).toFixed(1)}" cy="${(95 + Math.sin(a) * r * .9).toFixed(1)}" r="${i % 7 ? 1.3 : 2.4}" fill="${i % 9 ? '#7ff3ff' : '#ff4d6d'}" opacity="${(.4 + (i % 3) * .2).toFixed(2)}"/>`;
+}).join('');
+const N = 46;
+$('#wave').innerHTML = '<i></i>'.repeat(N);
+const bars = [...document.querySelectorAll('#wave i')];
+let t = 0;
+setInterval(() => {
+  t += .35;
+  const p = S.phase || 'off';
+  const amp = p === 'listen' ? 1 : p === 'speak' ? .8 : p === 'think' ? .45 : p === 'wake' ? .18 : .06;
+  bars.forEach((b, i) => {
+    const d = Math.abs(i - N / 2) / (N / 2);
+    const h = 4 + amp * 48 * (1 - d * .85) * (.45 + .55 * Math.abs(Math.sin(t + i * .7) * Math.cos(t * .6 + i * .31)));
+    b.style.height = h.toFixed(1) + 'px';
+  });
+}, 90);
+
+/* Sprachbefehle */
+const CMDS = [['Nachrichten vorlesen','Lies meine neuen Nachrichten vor'],['Navigiere nach Hause','Navigiere nach Hause'],['Musik abspielen','Spiel meine Lieblingsmusik'],['Termine heute','Was steht heute im Kalender?'],['Timer 10 Min','Stell einen Timer auf 10 Minuten'],['Wie spät ist es?','Wie spät ist es?']];
+$('#cmds').innerHTML = CMDS.map((c, i) => `<button class="cmd" data-i="${i}">${esc(c[0])} <b>›</b></button>`).join('');
+$('#cmds').addEventListener('click', e => { const b = e.target.closest('.cmd'); if (b) J.send(CMDS[b.dataset.i][1]); });
+
+/* Navigation */
+$('#nav').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  view = b.dataset.v;
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + view));
+  $('#askbar').style.display = view === 'chat' ? 'flex' : 'none';
+  render(true);
+});
+
+$('#orb').addEventListener('click', () => J.talk());
+$('#micBtn').addEventListener('click', () => J.talk());
+$('#toggle').addEventListener('click', () => { J.toggle(); setTimeout(refresh, 800); });
+const sendQ = () => { const v = $('#q').value.trim(); if (v) { J.send(v); $('#q').value = ''; } };
+$('#sendBtn').addEventListener('click', sendQ);
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') sendQ(); });
+$('#inbox').addEventListener('click', e => { const it = e.target.closest('[data-t]'); if (it) J.send('Lies mir die Nachrichten von ' + it.dataset.t + ' vor'); });
+$('#calTalk').addEventListener('click', () => J.send('Was steht diese Woche im Kalender?'));
+$('#aistudio').addEventListener('click', () => J.open('aistudio'));
+$('#save').addEventListener('click', () => {
+  const o = {};
+  ['geminiKey','geminiModel','apiKey','home','work'].forEach(k => o[k] = $('#s-' + k).value);
+  o.announce = $('#s-announce').checked;
+  J.save(JSON.stringify(o)); settingsLoaded = false; setTimeout(refresh, 300);
+});
+$('#checks').addEventListener('click', e => {
+  const b = e.target.closest('button[data-o]'); if (!b) return;
+  if (b.dataset.o === 'model') J.downloadModel(); else J.open(b.dataset.o);
+});
+
+const ago = m => m < 1 ? 'jetzt' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h';
+const hhmm = ms => new Date(ms).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+const MAIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>';
+
+let lastLog = '';
+function render(force) {
+  $('#clock').textContent = new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+  if (!S.checks) return;
+  const modeName = {gemini:'Gemini', claude:'Claude', offline:'Offline'}[S.mode] || 'Offline';
+  $('#modeChip').textContent = modeName; $('#tMode').textContent = modeName;
+  $('#orbbox').className = 'orbbox phase-' + S.phase;
+  $('#status').textContent = S.running ? S.status : 'Jarvis ist aus. Tippe auf den Kern, um zu sprechen.';
+  const t = $('#toggle'); t.textContent = S.running ? 'JARVIS BEENDEN' : 'JARVIS STARTEN'; t.classList.toggle('stop', S.running);
+  const unread = S.chats.filter(c => c.min < 60).length;
+  $('#tMsgs').textContent = unread; $('#tCmds').textContent = S.commands;
+  const today = new Date().toDateString();
+  $('#tCal').textContent = S.calendar.filter(e => new Date(e.time).toDateString() === today).length;
+  const bd = $('#badge'); bd.textContent = unread; bd.style.display = unread ? 'grid' : 'none';
+
+  if (view === 'chat') {
+    const key = S.log.map(l => l.time).join(',');
+    if (force || key !== lastLog) {
+      lastLog = key;
+      $('#msgs').innerHTML = S.log.length ? S.log.map(l => `<div class="b ${l.who === 'du' ? 'du' : 'jarvis'}">${esc(l.text)}<small>${hhmm(l.time)}</small></div>`).join('')
+        : '<div class="empty">Noch kein Gespräch. Sag „Jarvis“ oder schreib unten.</div>';
+      $('#main').scrollTop = 1e6;
+    }
+  }
+  if (view === 'inbox') {
+    $('#inbox').innerHTML = S.chats.length ? S.chats.map(c => `<div class="item" data-t="${esc(c.title)}"><div class="ico">${MAIL}</div><div class="it"><b>${esc(c.title)}</b><span>${esc(c.last)}</span></div><div class="meta">${esc(c.app)}<br>${ago(c.min)}</div></div>`).join('')
+      : '<div class="empty">Noch keine Nachrichten seit dem Start.<br>Prüfe unter Setup den Nachrichten-Zugriff.</div>';
+  }
+  if (view === 'cal' && force) renderCal();
+  if (view === 'setup') renderSetup();
+}
+
+function renderCal() {
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+  $('#month').textContent = d.toLocaleDateString('de-DE', {month:'long', year:'numeric'}).toUpperCase();
+  const first = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+  const evDays = new Set(S.calendar.map(e => { const x = new Date(e.time); return x.getMonth() === m ? x.getDate() : -1; }));
+  let h = ['MO','DI','MI','DO','FR','SA','SO'].map(x => `<div class="h">${x}</div>`).join('');
+  for (let i = 0; i < first; i++) h += '<div class="x"></div>';
+  for (let i = 1; i <= days; i++) h += `<div class="${i === d.getDate() ? 't' : ''} ${evDays.has(i) ? 'e' : ''}">${i}</div>`;
+  $('#calgrid').innerHTML = h;
+  $('#events').innerHTML = S.calendar.length ? S.calendar.slice(0, 10).map(e => `<div class="ev">${esc(e.text)}</div>`).join('')
+    : `<div class="empty">${S.checks.calendar ? 'Keine Termine in den nächsten 7 Tagen.' : 'Kalender-Berechtigung fehlt (Setup).'}</div>`;
+}
+
+function renderSetup() {
+  const c = S.checks;
+  const rows = [
+    ['mic', 'Mikrofon, Kontakte, Kalender', 'perms', c.mic && c.contacts && c.calendar],
+    ['notif', 'Nachrichten lesen & antworten', 'notif', c.notif],
+    ['overlay', 'Apps im Hintergrund öffnen', 'overlay', c.overlay],
+    ['battery', 'Akku-Optimierung aus', 'battery', c.battery],
+    ['model', S.downloading ? S.downloadText : (c.model ? 'Weckwort „Jarvis“ bereit' : 'Weckwort „Jarvis“ (40 MB)'), 'model', c.model],
+  ];
+  $('#checks').innerHTML = rows.map(r => `<div class="check"><span class="dot ${r[3] ? 'ok' : ''}"></span><span style="flex:1">${esc(r[1])}</span>${r[3] && r[2] !== 'model' ? '' : `<button data-o="${r[2]}">${r[2] === 'model' ? (c.model ? 'Neu laden' : 'Laden') : 'Erlauben'}</button>`}</div>`).join('')
+    + (S.downloadText && !S.downloading ? `<p class="hint">${esc(S.downloadText)}</p>` : '');
+  if (!settingsLoaded) {
+    settingsLoaded = true;
+    const s = S.settings;
+    ['geminiKey','geminiModel','apiKey','home','work'].forEach(k => $('#s-' + k).value = s[k] || '');
+    $('#s-announce').checked = !!s.announce;
+  }
+}
+
+window.refresh = () => { try { S = JSON.parse(J.state()); } catch (e) {} render(false); };
+refresh(); render(true);
+setInterval(refresh, 1000);
+}
+</script>
+</body>
+</html>
