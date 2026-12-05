@@ -1,6 +1,7 @@
 package de.justin.jarvis
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -19,6 +20,7 @@ class ApiException(val code: Int, message: String) : IOException(message)
  */
 class Brain(private val ctx: Context) {
     companion object {
+        private val DIRECT_TOOLS = setOf("navigate", "play_music", "call", "open_app", "set_timer", "set_alarm", "reply_message")
         private const val OFFLINE_HELP = "Im Offline-Modus verstehe ich nur feste Befehle, zum Beispiel:"
     }
 
@@ -50,6 +52,13 @@ class Brain(private val ctx: Context) {
 
         // Nachrichten schicken geht ohne Internet-Umweg: schnell und auch bei schlechtem Netz.
         localReply(text, strict = true)?.let { return it }
+        // Feste Befehle (Uhrzeit, Timer, Navigation, Musik, Anrufen …) sofort erledigen – ohne auf die KI zu warten.
+        if (!userText.startsWith("[")) {
+            offline(text, looseReply = false).takeUnless { it.startsWith(OFFLINE_HELP) }?.let {
+                Log.i(JarvisService.TAG, "brain: schnell ohne KI")
+                return it
+            }
+        }
 
         return try {
             if (mode == "gemini") gemini(userText) else claude(userText)
@@ -75,7 +84,7 @@ class Brain(private val ctx: Context) {
                 .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system()))))
                 .put("contents", history)
                 .put("tools", Actions.geminiDefs)
-                .put("generationConfig", JSONObject().put("maxOutputTokens", 800))
+                .put("generationConfig", JSONObject().put("maxOutputTokens", 400))
             val r = geminiCall(body)
             val content = r.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")
                 ?: return "Gemini hat keine Antwort geliefert, versuch es nochmal."
@@ -84,12 +93,16 @@ class Brain(private val ctx: Context) {
             val parts = content.optJSONArray("parts") ?: JSONArray()
             val responses = JSONArray()
             val text = StringBuilder()
+            val results = mutableListOf<String>()
+            var onlyActions = true
             for (i in 0 until parts.length()) {
                 val p = parts.getJSONObject(i)
                 val call = p.optJSONObject("functionCall")
                 if (call != null) {
                     val name = call.optString("name")
                     val out = actions.run(name, call.optJSONObject("args") ?: JSONObject())
+                    results.add(out)
+                    if (name !in DIRECT_TOOLS || out.startsWith("Fehler") || out.endsWith("?")) onlyActions = false
                     responses.put(JSONObject().put("functionResponse",
                         JSONObject().put("name", name).put("response", JSONObject().put("result", out))))
                 } else if (p.has("text") && !p.optBoolean("thought")) {
@@ -98,6 +111,12 @@ class Brain(private val ctx: Context) {
             }
             if (responses.length() == 0) return clean(text.toString())
             history.put(JSONObject().put("role", "user").put("parts", responses))
+            // Bei reinen Aktionen (Navigation, Musik, Timer …) ist das Ergebnis schon die Antwort:
+            // keine zweite Runde zur KI, das spart mehrere Sekunden.
+            if (onlyActions) {
+                history.put(JSONObject().put("role", "model").put("parts", JSONArray().put(JSONObject().put("text", results.joinToString(" ")))))
+                return clean(results.joinToString(" "))
+            }
         }
         history = JSONArray()
         return "Das hat zu lange gedauert, versuch es bitte nochmal."
@@ -107,18 +126,32 @@ class Brain(private val ctx: Context) {
     private fun geminiCall(body: JSONObject): JSONObject {
         val models = listOf(Prefs.geminiModel(ctx), "gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-flash-latest").distinct()
         var lastError: Exception? = null
+        val started = System.currentTimeMillis()
         for ((i, model) in models.withIndex()) {
+            // Kein langes „Nachdenken“ der KI: im Auto zählt schnelle Antwort
+            val b = JSONObject(body.toString())
+            if (!model.contains("pro")) b.getJSONObject("generationConfig")
+                .put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
             try {
-                return post(
-                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
-                    mapOf("x-goog-api-key" to Prefs.geminiKey(ctx)), body, "Gemini", model
-                )
+                val t0 = System.currentTimeMillis()
+                val r = try {
+                    post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+                        mapOf("x-goog-api-key" to Prefs.geminiKey(ctx)), b, "Gemini", model)
+                } catch (e: ApiException) {
+                    // Modell kennt die Denk-Einstellung nicht → ohne sie nochmal
+                    if (e.code == 400 && (e.message ?: "").contains("thinking", true)) post(
+                        "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+                        mapOf("x-goog-api-key" to Prefs.geminiKey(ctx)), body, "Gemini", model)
+                    else throw e
+                }
+                Log.i(JarvisService.TAG, "gemini: $model in ${System.currentTimeMillis() - t0} ms")
+                return r
             } catch (e: ApiException) {
                 if (e.code !in setOf(404, 429, 500, 502, 503, 504)) throw e
                 lastError = e
-                if (i < models.lastIndex) Thread.sleep(400)
-            } catch (e: java.net.SocketTimeoutException) {
-                lastError = e
+                // Nicht ewig andere Modelle probieren – lieber schnell offline antworten
+                if (System.currentTimeMillis() - started > 8_000) break
+                if (i < models.lastIndex) Thread.sleep(250)
             }
         }
         throw lastError ?: IOException("Gemini nicht erreichbar")
@@ -166,13 +199,13 @@ class Brain(private val ctx: Context) {
 
     // ---------------- Offline (ohne Schlüssel) ----------------
 
-    private fun offline(raw: String): String {
+    private fun offline(raw: String, looseReply: Boolean = true): String {
         val t = raw.trim().trimEnd('.', '!', '?')
         val s = t.lowercase(Locale.GERMAN)
         fun a(name: String, vararg kv: Pair<String, String>) =
             actions.run(name, JSONObject().apply { kv.forEach { put(it.first, it.second) } })
 
-        localReply(raw, strict = false)?.let { return it }
+        if (looseReply) localReply(raw, strict = false)?.let { return it }
         if (Regex("^(nein|nö|ne|nee|abbrechen|danke|passt schon)$").matches(s)) return "Okay."
         if (Regex("nachricht|geschrieben|vorlesen|lies").containsMatchIn(s)) {
             val list = MessageStore.all()
@@ -288,8 +321,8 @@ Jetzt: $now. Zuhause: $home. Arbeit: $work.
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = "POST"
         c.doOutput = true
-        c.connectTimeout = 20_000
-        c.readTimeout = 45_000
+        c.connectTimeout = 6_000
+        c.readTimeout = 15_000
         c.setRequestProperty("content-type", "application/json")
         headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
         c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
