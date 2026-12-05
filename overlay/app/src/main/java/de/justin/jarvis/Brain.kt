@@ -15,6 +15,10 @@ import java.util.Locale
  * oder offline mit festen Sätzen, wenn kein Schlüssel eingetragen ist.
  */
 class Brain(private val ctx: Context) {
+    companion object {
+        private const val OFFLINE_HELP = "Im Offline-Modus verstehe ich nur feste Befehle, zum Beispiel:"
+    }
+
     private var history = JSONArray()
     private var historyMode = ""
     private var last = 0L
@@ -35,15 +39,21 @@ class Brain(private val ctx: Context) {
         last = System.currentTimeMillis()
         val userText = pending?.let { "[$it]\n$text" } ?: text
         pending = null
+        if (mode == "offline") return offline(text)
+
+        // Nachrichten schicken geht ohne Internet-Umweg: schnell und auch bei schlechtem Netz.
+        localReply(text, strict = true)?.let { return it }
+
         return try {
-            when (mode) {
-                "gemini" -> gemini(userText)
-                "claude" -> claude(userText)
-                else -> offline(text)
-            }
+            if (mode == "gemini") gemini(userText) else claude(userText)
         } catch (e: Exception) {
             history = JSONArray()
-            throw e
+            if (e is java.net.SocketTimeoutException || e is java.net.UnknownHostException || e is java.net.ConnectException ||
+                (e.message ?: "").contains("timeout", true)) {
+                val local = offline(text)
+                if (!local.startsWith(OFFLINE_HELP)) local
+                else "Ich erreiche die KI gerade nicht, das Internet ist zu langsam. Einfache Befehle wie Antworte Lynn oder Navigiere nach Hause gehen trotzdem."
+            } else throw e
         }
     }
 
@@ -136,31 +146,7 @@ class Brain(private val ctx: Context) {
         fun a(name: String, vararg kv: Pair<String, String>) =
             actions.run(name, JSONObject().apply { kv.forEach { put(it.first, it.second) } })
 
-        if (awaitText && lastChat != null) {
-            awaitText = false
-            if (Regex("^(nein|nö|abbrechen|stopp|lass)").containsMatchIn(s)) return "Okay."
-            val msg = emojis(t)
-            draft = lastChat!! to msg
-            return "Ich schicke an $lastChat: $msg. Senden?"
-        }
-        if (lastChat != null && draft == null && Regex("^(ja|jo|jep|okay|ok)$").matches(s)) {
-            awaitText = true
-            return "Was soll ich $lastChat schreiben?"
-        }
-
-        draft?.let { (who, msg) ->
-            draft = null
-            if (Regex("^(ja|jo|jep|passt|senden|schick|abschicken|okay|ok)\\b").containsMatchIn(s)) return a("reply_message", "contact" to who, "text" to msg)
-            if (Regex("^(nein|nö|abbrechen|stopp|lass)").containsMatchIn(s)) return "Okay, nicht gesendet."
-        }
-
-        var m = Regex("^(?:antworte|antwort an|schreib|schreibe|sag)\\s+(.+?)\\s*[:,]?\\s+(?:dass\\s+)?(.+)$").find(t)
-        if (m != null && !s.startsWith("sag mir")) {
-            val who = m.groupValues[1].removePrefix("an ").trim()
-            val msg = emojis(m.groupValues[2])
-            draft = who to msg
-            return "Ich schicke an $who: $msg. Senden?"
-        }
+        localReply(raw, strict = false)?.let { return it }
         if (Regex("nachricht|geschrieben|vorlesen|lies").containsMatchIn(s)) {
             val list = MessageStore.all()
             if (list.isEmpty()) return "Seit dem Start sind keine Nachrichten gekommen."
@@ -170,7 +156,7 @@ class Brain(private val ctx: Context) {
             lastChat = c.title
             return "${c.title} schreibt: ${c.lines.takeLast(3).joinToString(". ")}. Willst du antworten?"
         }
-        m = Regex("(?:navigier\\w*|fahr\\w*|route|bring mich)\\s+(?:mich\\s+)?(?:nach|zu[rm]?|zur|in die|ins)?\\s*(.+)").find(s)
+        var m = Regex("(?:navigier\\w*|fahr\\w*|route|bring mich)\\s+(?:mich\\s+)?(?:nach|zu[rm]?|zur|in die|ins)?\\s*(.+)").find(s)
         if (m != null) return a("navigate", "destination" to m.groupValues[1].replace(Regex("^hause$"), "zuhause"))
         m = Regex("(?:spiel\\w*|musik von|hör\\w*)\\s+(?:musik\\s+)?(?:von\\s+)?(.*)").find(s)
         if (m != null || s == "musik") return a("play_music", "query" to (m?.groupValues?.get(1) ?: ""))
@@ -190,7 +176,46 @@ class Brain(private val ctx: Context) {
         m = Regex("öffne\\s+(.+)").find(s)
         if (m != null) return a("open_app", "name" to m.groupValues[1])
         if (Regex("uhr|wie spät").containsMatchIn(s)) return "Es ist " + SimpleDateFormat("HH:mm", Locale.GERMAN).format(Date()) + " Uhr."
-        return "Im Offline-Modus verstehe ich nur feste Befehle, zum Beispiel: Antworte Lynn, bin gleich da. Navigiere nach Hause. Spiel Musik von Cro. Für freie Sätze trag einen kostenlosen Gemini-Schlüssel ein."
+        return OFFLINE_HELP + " Antworte Lynn, bin gleich da. Navigiere nach Hause. Spiel Musik von Cro. Für freie Sätze trag einen kostenlosen Gemini-Schlüssel ein."
+    }
+
+    /**
+     * Antworten auf Chats ohne KI: „Antworte Lynn: …“ → „Senden?“ → „Ja“.
+     * strict = true: nur übernehmen, wenn der Chat wirklich bekannt ist (sonst darf die KI ran).
+     */
+    private fun localReply(raw: String, strict: Boolean): String? {
+        val t = raw.trim().trimEnd('.', '!', '?')
+        val s = t.lowercase(Locale.GERMAN)
+        val no = Regex("^(nein|nö|ne|abbrechen|stopp|lass)")
+        val yes = Regex("^(ja|jo|jep|jawohl|passt|senden|sende|schick|abschicken|okay|ok|genau)\\b")
+
+        if (awaitText && lastChat != null) {
+            awaitText = false
+            if (no.containsMatchIn(s)) return "Okay."
+            val msg = emojis(t)
+            draft = lastChat!! to msg
+            return "Ich schicke an $lastChat: $msg. Senden?"
+        }
+        if (lastChat != null && draft == null && Regex("^(ja|jo|jep|okay|ok)$").matches(s)) {
+            awaitText = true
+            return "Was soll ich $lastChat schreiben?"
+        }
+        draft?.let { (who, msg) ->
+            draft = null
+            lastChat = null
+            if (yes.containsMatchIn(s)) return actions.run("reply_message", JSONObject().put("contact", who).put("text", msg))
+            if (no.containsMatchIn(s)) return "Okay, nicht gesendet."
+        }
+        val m = Regex("^(?:antworte|antwort an|antworte an|schreib|schreibe|sag)\\s+(.+?)\\s*[:,]?\\s+(?:dass\\s+)?(.+)$").find(t)
+            ?: return null
+        if (s.startsWith("sag mir")) return null
+        val whoRaw = m.groupValues[1].removePrefix("an ").trim()
+        val chat = MessageStore.find(whoRaw)
+        if (strict && chat == null) return null
+        val who = chat?.title ?: whoRaw
+        val msg = emojis(m.groupValues[2])
+        draft = who to msg
+        return "Ich schicke an $who: $msg. Senden?"
     }
 
     private fun emojis(text: String): String {
@@ -235,8 +260,8 @@ Jetzt: $now. Zuhause: $home. Arbeit: $work.
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = "POST"
         c.doOutput = true
-        c.connectTimeout = 15_000
-        c.readTimeout = 60_000
+        c.connectTimeout = 20_000
+        c.readTimeout = 45_000
         c.setRequestProperty("content-type", "application/json")
         headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
         c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
