@@ -11,6 +11,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.util.Log
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -18,32 +24,93 @@ import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
-/** Zeigt die Holo-Oberfläche (assets/ui/index.html) und verbindet sie mit dem Dienst. */
+/** Zeigt die Holo-Oberfläche (assets/ui/index.html) im Vollbild und verbindet sie mit dem Dienst. */
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
     @Volatile private var downloading = false
     @Volatile private var downloadText = ""
+    private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.parseColor("#050B14")
         window.navigationBarColor = Color.parseColor("#050B14")
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         web = WebView(this)
         web.setBackgroundColor(Color.parseColor("#050B14"))
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
         web.webViewClient = WebViewClient()
         web.addJavascriptInterface(Bridge(), "Jarvis")
         setContentView(web)
         web.loadUrl("file:///android_asset/ui/index.html")
+        tts = TextToSpeech(this) { ok -> ttsReady = ok == TextToSpeech.SUCCESS }
+        fullscreen()
+        handleTestIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleTestIntent(intent)
+    }
+
+    /** Nur in Test-Builds: Befehle über adb schicken (automatischer Emulator-Test). */
+    private fun handleTestIntent(i: Intent?) {
+        if (!BuildConfig.DEBUG || i == null) return
+        val cmd = i.getStringExtra("cmd") ?: return
+        Log.i(JarvisService.TAG, "test-cmd: $cmd")
+        val svc = Intent(this, JarvisService::class.java)
+        when (cmd) {
+            "start" -> startForegroundService(svc)
+            "talk" -> startService(svc.setAction(JarvisService.ACTION_TALK))
+            "stop" -> startService(svc.setAction(JarvisService.ACTION_STOP))
+            else -> startService(svc.setAction(JarvisService.ACTION_TEXT).putExtra(JarvisService.EXTRA_TEXT, cmd))
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) fullscreen()
+    }
+
+    /** Statusleiste und Navigationsleiste ausblenden – Wischen vom Rand holt sie kurz zurück. */
+    private fun fullscreen() {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                window.setDecorFitsSystemWindows(false)
+                window.insetsController?.let {
+                    it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                    it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+            }
+        } catch (e: Exception) { Log.e(JarvisService.TAG, "fullscreen", e) }
     }
 
     override fun onResume() {
         super.onResume()
+        fullscreen()
         web.evaluateJavascript("window.refresh && refresh()", null)
+    }
+
+    override fun onDestroy() {
+        try { tts?.shutdown() } catch (_: Exception) {}
+        super.onDestroy()
     }
 
     private fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
@@ -60,6 +127,8 @@ class MainActivity : Activity() {
     }
 
     private fun toast(s: String) = runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() }
+
+    private fun svc() = Intent(this, JarvisService::class.java)
 
     inner class Bridge {
 
@@ -95,6 +164,7 @@ class MainActivity : Activity() {
                 .put("status", JarvisService.status)
                 .put("phase", if (JarvisService.running) JarvisService.phase else "off")
                 .put("mode", Prefs.mode(c))
+                .put("hasKey", Prefs.geminiKey(c).isNotBlank() || Prefs.apiKey(c).isNotBlank())
                 .put("commands", JarvisService.commandsToday)
                 .put("checks", checks)
                 .put("settings", Prefs.toJson(c))
@@ -106,44 +176,81 @@ class MainActivity : Activity() {
                 .toString()
         }
 
+        /** Verfügbare Stimmen für eine Sprache (z. B. de-DE). */
+        @JavascriptInterface
+        fun voices(lang: String): String {
+            val out = JSONArray()
+            val t = tts ?: return out.toString()
+            if (!ttsReady) return out.toString()
+            try {
+                val want = Locale.forLanguageTag(lang)
+                t.voices?.filter { it.locale.language == want.language && (want.country.isBlank() || it.locale.country == want.country) }
+                    ?.filter { !it.isNetworkConnectionRequired || it.features?.contains("notInstalled") != true }
+                    ?.sortedWith(compareBy<android.speech.tts.Voice>({ it.isNetworkConnectionRequired }, { it.name }))
+                    ?.forEach { v ->
+                        out.put(JSONObject().put("name", v.name)
+                            .put("label", v.name.substringAfter('#').ifBlank { v.name }.replace('_', ' ')
+                                + (if (v.isNetworkConnectionRequired) " (online)" else "")))
+                    }
+            } catch (e: Exception) { Log.e(JarvisService.TAG, "voices", e) }
+            return out.toString()
+        }
+
+        /** Probe hören mit den aktuell gewählten (noch nicht gespeicherten) Werten. */
+        @JavascriptInterface
+        fun preview(lang: String, voice: String, rate: Double, pitch: Double) {
+            val t = tts ?: return
+            if (!ttsReady) { toast("Sprachausgabe startet noch …"); return }
+            try {
+                val loc = Locale.forLanguageTag(lang)
+                t.language = loc
+                if (voice.isNotBlank()) t.voices?.firstOrNull { it.name == voice }?.let { t.voice = it }
+                t.setSpeechRate(rate.toFloat())
+                t.setPitch(pitch.toFloat())
+                val text = if (loc.language == "de") "Hallo Justin, so klinge ich jetzt." else "Hello Justin, this is how I sound now."
+                t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "preview")
+            } catch (e: Exception) { toast("Diese Stimme geht gerade nicht") }
+        }
+
         @JavascriptInterface
         fun toggle() = runOnUiThread {
             if (JarvisService.running) {
-                startService(Intent(this@MainActivity, JarvisService::class.java).setAction(JarvisService.ACTION_STOP))
+                startService(svc().setAction(JarvisService.ACTION_STOP))
             } else {
                 if (!has(Manifest.permission.RECORD_AUDIO)) { toast("Bitte zuerst das Mikrofon erlauben"); askPermissions() }
-                else startForegroundService(Intent(this@MainActivity, JarvisService::class.java))
+                else startForegroundService(svc())
             }
         }
 
         @JavascriptInterface
         fun talk() = runOnUiThread {
+            if (!has(Manifest.permission.RECORD_AUDIO)) { toast("Bitte zuerst das Mikrofon erlauben"); askPermissions(); return@runOnUiThread }
             if (!JarvisService.running) {
-                if (!has(Manifest.permission.RECORD_AUDIO)) { askPermissions(); return@runOnUiThread }
-                startForegroundService(Intent(this@MainActivity, JarvisService::class.java))
-                web.postDelayed({
-                    startService(Intent(this@MainActivity, JarvisService::class.java).setAction(JarvisService.ACTION_TALK))
-                }, 1500)
+                startForegroundService(svc())
+                web.postDelayed({ startService(svc().setAction(JarvisService.ACTION_TALK)) }, 1200)
             } else {
-                startService(Intent(this@MainActivity, JarvisService::class.java).setAction(JarvisService.ACTION_TALK))
+                startService(svc().setAction(JarvisService.ACTION_TALK))
             }
         }
 
         @JavascriptInterface
         fun send(text: String) = runOnUiThread {
             if (text.isBlank()) return@runOnUiThread
-            val i = Intent(this@MainActivity, JarvisService::class.java)
-                .setAction(JarvisService.ACTION_TEXT).putExtra(JarvisService.EXTRA_TEXT, text)
+            val i = svc().setAction(JarvisService.ACTION_TEXT).putExtra(JarvisService.EXTRA_TEXT, text)
             if (!JarvisService.running) {
                 if (!has(Manifest.permission.RECORD_AUDIO)) { toast("Bitte zuerst das Mikrofon erlauben"); askPermissions(); return@runOnUiThread }
-                startForegroundService(Intent(this@MainActivity, JarvisService::class.java))
-                web.postDelayed({ startService(i) }, 1500)
+                startForegroundService(svc())
+                web.postDelayed({ startService(i) }, 1200)
             } else startService(i)
         }
 
         @JavascriptInterface
         fun save(json: String) {
-            try { Prefs.fromJson(this@MainActivity, JSONObject(json)); toast("Gespeichert") } catch (e: Exception) { toast("Fehler beim Speichern") }
+            try {
+                Prefs.fromJson(this@MainActivity, JSONObject(json))
+                if (JarvisService.running) runOnUiThread { startService(svc().setAction(JarvisService.ACTION_SETTINGS)) }
+                toast("Gespeichert")
+            } catch (e: Exception) { toast("Fehler beim Speichern") }
         }
 
         @JavascriptInterface
@@ -157,6 +264,7 @@ class MainActivity : Activity() {
                         startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
                     } catch (e: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                     "aistudio" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
+                    "ttsdata" -> startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
                 }
             } catch (e: Exception) { toast("Konnte die Einstellung nicht öffnen") }
         }
