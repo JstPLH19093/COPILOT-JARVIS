@@ -1,7 +1,6 @@
 package de.justin.jarvis
 
 import android.Manifest
-import android.app.RemoteInput
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -14,6 +13,7 @@ import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,8 +43,9 @@ class Actions(private val ctx: Context) {
     }
 
     private fun messages(): String {
+        MessageListener.refresh(ctx)
         val list = MessageStore.all().take(8)
-        if (list.isEmpty()) return "Seit dem Start von Jarvis sind keine Nachrichten eingegangen."
+        if (list.isEmpty()) return noMessages()
         val now = System.currentTimeMillis()
         return list.joinToString("\n") { c ->
             val min = (now - c.time) / 60000
@@ -54,18 +55,29 @@ class Actions(private val ctx: Context) {
 
     private fun reply(contact: String, text: String): String {
         if (text.isBlank()) return "Kein Text angegeben."
+        if (!MessageListener.allowed(ctx)) return noAccess()
+        MessageListener.refresh(ctx)
         val c = MessageStore.find(contact)
-            ?: return "Kein Chat mit „$contact“ gefunden. Antworten geht nur auf Chats, aus denen seit dem Start von Jarvis eine Nachricht kam."
-        val action = c.action ?: return "Für diesen Chat gibt es keinen Antwort-Knopf mehr."
+            ?: return "Ich finde keinen Chat mit $contact. Ich kann nur auf Chats antworten, von denen gerade eine Benachrichtigung da ist oder seit dem Start von Jarvis eine kam."
+        val action = c.action ?: return "${c.title} kann ich in ${c.app} nicht direkt antworten, die App bietet dafür keinen Antwort-Knopf."
         val inputs = action.remoteInputs ?: return "Diese App erlaubt keine direkte Antwort."
         val intent = Intent()
         val results = Bundle()
         inputs.forEach { results.putCharSequence(it.resultKey, text) }
         RemoteInput.addResultsToIntent(inputs, intent, results)
-        action.actionIntent.send(ctx, 0, intent)
+        try {
+            action.actionIntent?.send(ctx, 0, intent) ?: return "Der Antwort-Knopf von ${c.title} ist abgelaufen. Warte auf die nächste Nachricht."
+        } catch (e: android.app.PendingIntent.CanceledException) {
+            c.action = null
+            return "Der Antwort-Knopf von ${c.title} ist abgelaufen, wahrscheinlich hast du den Chat schon auf dem Handy geöffnet. Bei der nächsten Nachricht geht es wieder."
+        }
         c.lines.add("Ich: $text")
         return "Gesendet an ${c.title} (${c.app})."
     }
+
+    fun noAccess() = "Ich habe keinen Zugriff auf deine Benachrichtigungen. Öffne die Jarvis-App, geh auf Setup und schalte Jarvis Nachrichten ein."
+
+    fun noMessages() = if (!MessageListener.allowed(ctx)) noAccess() else "Gerade sind keine ungelesenen Chat-Nachrichten da."
 
     private fun place(d: String): String {
         val s = d.trim().lowercase()
