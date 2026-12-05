@@ -22,7 +22,6 @@ jobs:
           if [ ! -f "$D/app/jarvis.keystore" ]; then base64 -d "$D/app/jarvis.keystore.b64" > "$D/app/jarvis.keystore"; fi
           if [ -d overlay ]; then cp -r overlay/. "$D"/; fi
           rm -f "$D/app/src/main/res/layout/activity_main.xml" "$D/app/src/main/res/values/styles.xml"
-          ls -la "$D" "$D/app"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -43,15 +42,36 @@ jobs:
           name: Jarvis Copilot ${{ github.run_number }}
           files: JarvisCopilot.apk
           make_latest: true
+      - name: Test-APK bauen (alle Prozessoren)
+        run: gradle -p "$D" :app:assembleDebug -PallAbis=true --no-daemon --console=plain
+      - name: KVM aktivieren
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator-Test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash smoke.sh "$D/app/build/outputs/apk/debug/app-debug.apk"
       - name: Fehlerprotokoll speichern
         if: failure()
         run: |
+          mkdir -p test-out
+          touch build.log
+          grep -n -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -150 > test-out/build-errors.txt || true
+          tail -80 build.log >> test-out/build-errors.txt || true
+      - name: Testergebnis speichern
+        if: always()
+        run: |
           git config user.name "build-bot"
           git config user.email "build-bot@users.noreply.github.com"
-          git checkout -B build-log
-          touch build.log
-          grep -n -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -150 > build-errors.txt || true
-          tail -80 build.log >> build-errors.txt || true
-          git add -f build-errors.txt
-          git commit -m "Build-Fehler ${{ github.run_number }}"
-          git push -f origin build-log
+          mkdir -p test-out
+          echo "Lauf ${{ github.run_number }} – ${{ job.status }}" > test-out/run.txt
+          git checkout -B test-log
+          git add -f test-out
+          git commit -m "Test ${{ github.run_number }}" || true
+          git push -f origin test-log
