@@ -9,6 +9,7 @@ adb wait-for-device
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1
 adb shell appops set de.justin.jarvis SYSTEM_ALERT_WINDOW allow
 adb logcat -c
+adb shell cmd notification allow_listener de.justin.jarvis/de.justin.jarvis.MessageListener
 
 cmd() { adb shell "am start --activity-single-top -n de.justin.jarvis/.MainActivity --es cmd '$1'" > /dev/null; }
 open_app() { adb shell "am start --activity-single-top -n de.justin.jarvis/.MainActivity" > /dev/null; }
@@ -43,6 +44,12 @@ cmd "Antworte Lynn, bin gleich da, Herz-Emoji"; sleep 5
 cmd "nein"; sleep 6
 cmd "abbrechen"; sleep 4
 cmd "Navigiere nach Hause"; sleep 7
+
+mark "Nachrichten lesen und antworten"
+cmd __fakemsg; sleep 4
+cmd "Lies meine Nachrichten"; sleep 8
+cmd "Antworte Linn, bin gleich da"; sleep 6
+cmd "ja"; sleep 6
 
 mark "Stimme und Sprache"
 cmd "__settings lang=en-US;rate=1.5;pitch=0.8"; sleep 3
@@ -103,6 +110,12 @@ check "KI aus = offline trotz Schlüssel" "test-settings: .*\"useAi\":false"
 check "KI-Fehler sauber gemeldet" "Schlüssel stimmt nicht|KI gerade nicht|überlastet|schiefgegangen"
 check "Feste Befehle sofort, auch mit KI an" "jarvis: Timer auf 2 Minuten gestellt"
 check "Schnellweg ohne KI genutzt" "brain: schnell ohne KI"
+check "Nachrichtenzugriff aktiv" "messages: Zugriff aktiv"
+check "Nachricht mit verstecktem Antwort-Knopf erkannt" "messages: TestChat „Lynn ❤️“ \\(mit Antwort-Knopf\\)"
+check "Nachricht vorgelesen" "jarvis: Lynn ❤️ schreibt: Kommst du heute"
+check "Ähnlicher Name gefunden (Linn = Lynn)" "jarvis: Ich schicke an Lynn ❤️: bin gleich da. Senden"
+check "Antwort wirklich gesendet" "test-reply: bin gleich da"
+check "Senden bestätigt" "jarvis: Gesendet an Lynn ❤️"
 check "Stopp beendet Jarvis" "quit: Jarvis wird beendet"
 check "Dienst wirklich beendet" "Dienst beendet"
 check_talk_returns
