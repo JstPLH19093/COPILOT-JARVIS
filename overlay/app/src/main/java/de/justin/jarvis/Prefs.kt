@@ -7,7 +7,7 @@ object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
 
     fun geminiKey(c: Context) = sp(c).getString("geminiKey", "")!!.trim()
-    fun geminiModel(c: Context) = sp(c).getString("geminiModel", "")!!.trim().ifBlank { "gemini-flash-latest" }
+    fun geminiModel(c: Context) = sp(c).getString("geminiModel", "")!!.trim().ifBlank { "gemini-flash-lite-latest" }
     fun apiKey(c: Context) = sp(c).getString("apiKey", "")!!.trim()
     fun model(c: Context) = sp(c).getString("model", "")!!.trim().ifBlank { "claude-haiku-5-5" }
     fun home(c: Context) = sp(c).getString("home", "")!!.trim()
