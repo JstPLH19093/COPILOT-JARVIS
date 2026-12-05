@@ -173,6 +173,7 @@ class Brain(private val ctx: Context) {
             actions.run(name, JSONObject().apply { kv.forEach { put(it.first, it.second) } })
 
         localReply(raw, strict = false)?.let { return it }
+        if (Regex("^(nein|nö|ne|nee|abbrechen|danke|passt schon)$").matches(s)) return "Okay."
         if (Regex("nachricht|geschrieben|vorlesen|lies").containsMatchIn(s)) {
             val list = MessageStore.all()
             if (list.isEmpty()) return "Seit dem Start sind keine Nachrichten gekommen."
@@ -232,7 +233,7 @@ class Brain(private val ctx: Context) {
             if (yes.containsMatchIn(s)) return actions.run("reply_message", JSONObject().put("contact", who).put("text", msg))
             if (no.containsMatchIn(s)) return "Okay, nicht gesendet."
         }
-        val m = Regex("^(?:antworte|antwort an|antworte an|schreib|schreibe|sag)\\s+(.+?)\\s*[:,]?\\s+(?:dass\\s+)?(.+)$").find(t)
+        val m = Regex("^(?:antworte|antwort an|antworte an|schreib|schreibe|sag)\\s+(.+?)\\s*[:,]?\\s+(?:dass\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(t)
             ?: return null
         if (s.startsWith("sag mir")) return null
         val whoRaw = m.groupValues[1].removePrefix("an ").trim()
@@ -251,7 +252,7 @@ class Brain(private val ctx: Context) {
             "lachender smiley" to "😂", "lach emoji" to "😂", "lach-emoji" to "😂", "daumen hoch" to "👍",
             "smiley" to "😊", "zwinker smiley" to "😉", "trauriger smiley" to "😢",
         )
-        map.forEach { (k, v) -> t = t.replace(Regex("\\s*(mit\\s+)?(einem\\s+)?" + Regex.escape(k), RegexOption.IGNORE_CASE), " $v") }
+        map.forEach { (k, v) -> t = t.replace(Regex("[,\\s]*(mit\\s+)?(einem\\s+)?" + Regex.escape(k), RegexOption.IGNORE_CASE), " $v") }
         return t.trim()
     }
 
