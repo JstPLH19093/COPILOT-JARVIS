@@ -75,6 +75,7 @@ class MainActivity : Activity() {
                 try { ModelFiles.download(this) { }; Log.i(JarvisService.TAG, "test-model: geladen") }
                 catch (e: Exception) { Log.e(JarvisService.TAG, "test-model: Fehler ${e.message}") }
             }.start()
+            cmd == "__fakemsg" -> fakeMessage()
             cmd == "__voices" -> Log.i(JarvisService.TAG, "test-voices de-DE: " + Bridge().voices("de-DE"))
             cmd.startsWith("__settings ") -> {
                 // Format: key=wert;key=wert (z. B. lang=en-US;rate=1.5;pitch=0.8;useAi=false)
@@ -101,6 +102,28 @@ class MainActivity : Activity() {
             "stop" -> startService(svc.setAction(JarvisService.ACTION_STOP))
             else -> startService(svc.setAction(JarvisService.ACTION_TEXT).putExtra(JarvisService.EXTRA_TEXT, cmd))
         }
+    }
+
+    /** Test: echte Chat-Benachrichtigung mit Antwort-Knopf posten, wie WhatsApp es tut. */
+    private fun fakeMessage() {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel("testchat", "Testchat", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+        val pi = android.app.PendingIntent.getBroadcast(this, 7, Intent(this, TestReplyReceiver::class.java),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE)
+        val input = androidx.core.app.RemoteInput.Builder("reply").setLabel("Antworten").build()
+        val action = androidx.core.app.NotificationCompat.Action.Builder(0, "Antworten", pi).addRemoteInput(input).build()
+        val me = androidx.core.app.Person.Builder().setName("Ich").build()
+        val lynn = androidx.core.app.Person.Builder().setName("Lynn ❤️").build()
+        val style = androidx.core.app.NotificationCompat.MessagingStyle(me)
+            .addMessage("Kommst du heute?", System.currentTimeMillis(), lynn)
+        val n = androidx.core.app.NotificationCompat.Builder(this, "testchat")
+            .setSmallIcon(android.R.drawable.sym_action_chat)
+            .setContentTitle("Lynn ❤️").setContentText("Kommst du heute?")
+            .setStyle(style)
+            .extend(androidx.core.app.NotificationCompat.WearableExtender().addAction(action))
+            .build()
+        nm.notify(77, n)
+        Log.i(JarvisService.TAG, "test-fakemsg: gepostet")
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
