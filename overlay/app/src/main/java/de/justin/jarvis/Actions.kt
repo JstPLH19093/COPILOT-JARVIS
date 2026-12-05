@@ -175,7 +175,12 @@ class Actions(private val ctx: Context) {
             .putExtra(AlarmClock.EXTRA_LENGTH, sec)
             .putExtra(AlarmClock.EXTRA_MESSAGE, label.ifBlank { "Jarvis" })
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true))
-        return "Timer auf ${if (sec % 60 == 0) "${sec / 60} Minuten" else "$sec Sekunden"} gestellt."
+        val dauer = when {
+            sec == 60 -> "1 Minute"
+            sec % 60 == 0 -> "${sec / 60} Minuten"
+            else -> "$sec Sekunden"
+        }
+        return "Timer auf $dauer gestellt."
     }
 
     private fun alarm(time: String, label: String): String {
