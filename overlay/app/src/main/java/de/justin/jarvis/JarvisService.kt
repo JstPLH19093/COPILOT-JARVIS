@@ -67,8 +67,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
         }
 
-        private val STOP_WORDS = Regex("^(stopp?|halt|abbrechen|abbruch|ruhe|sei still|schon gut|vergiss es|nichts|cancel|never mind)$")
-        private val QUIT_WORDS = Regex("^(jarvis )?(beenden|beende dich|ausschalten|schalte dich aus|aus|tschüss|tschüs|bis später|shut down|quit)$")
+        /** Nur die aktuelle Aktion abbrechen, Jarvis bleibt an. */
+        private val CANCEL_WORDS = Regex("^(halt|abbrechen|abbruch|ruhe|sei still|schon gut|vergiss es|nichts|cancel|never mind)$")
+        /** Jarvis komplett beenden – dazu gehört auch „Stopp“. */
+        private val QUIT_WORDS = Regex("^(jarvis )?(stopp?|beenden|beende dich|ausschalten|schalte dich aus|aus|tschüss|tschüs|bis später|shut down|quit)$")
     }
 
     private enum class S { OFF, WAKE, COMMAND, THINK, SPEAK }
@@ -118,7 +120,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         exec.execute {
             val dir = ModelFiles.dir(this)
             if (dir != null) {
-                try { model = Model(dir.absolutePath) } catch (e: Exception) { Log.e(TAG, "Modell", e); model = null }
+                try { model = Model(dir.absolutePath); Log.i(TAG, "Weckwort geladen") } catch (e: Exception) { Log.e(TAG, "Modell", e); model = null }
             }
             main.post { if (running && (state == S.OFF || state == S.WAKE)) startWake() }
         }
@@ -156,8 +158,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         exec.shutdown()
         status = "Aus"
         phase = "off"
+        Log.i(TAG, "Dienst beendet")
         onStatus?.invoke(status)
         super.onDestroy()
+    }
+
+    /** „Stopp“ / „Jarvis beenden“: sofort still sein und den Dienst beenden. */
+    private fun quit() {
+        interrupt()
+        brain.reset()
+        Log.i(TAG, "quit: Jarvis wird beendet")
+        addLog("jarvis", "Jarvis beendet.")
+        stopSelf()
     }
 
     /** Sprechen-Knopf: bricht alles ab und hört sofort zu. */
@@ -196,10 +208,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             S.SPEAK -> {
                 if (text.contains("stop")) {
-                    interrupt()
-                    brain.clearPending()
-                    setStatus("Gestoppt")
-                    main.postDelayed({ startWake() }, 300)
+                    addLog("du", "Stopp")
+                    quit()
                 } else if (text.contains("jarvis")) {
                     talkNow()
                 }
@@ -303,11 +313,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             override fun onBeginningOfSpeech() {
                 speechStarted = true
                 main.removeCallbacks(watchdog)
-                main.postDelayed(watchdog, 20_000)
+                main.postDelayed(watchdog, 15_000)
             }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
+            override fun onEndOfSpeech() {
+                // Nach dem Sprechen höchstens 8 s auf das Ergebnis warten
+                main.removeCallbacks(watchdog)
+                main.postDelayed(watchdog, 8_000)
+            }
             override fun onPartialResults(partialResults: Bundle?) {
                 partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     ?.let { if (it.isNotBlank()) setStatus("„$it …“") }
@@ -344,17 +358,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun handleText(raw: String) {
         val text = raw.trim()
         val norm = text.lowercase(Locale.GERMAN).trim().trimEnd('.', '!', '?')
-        if (STOP_WORDS.matches(norm)) {
+        if (CANCEL_WORDS.matches(norm)) {
             addLog("du", text)
             brain.clearPending()
             brain.reset()
-            setStatus("Gestoppt")
+            setStatus("Abgebrochen")
             startWake()
             return
         }
         if (QUIT_WORDS.matches(norm)) {
             addLog("du", text)
-            say("Bis später.", listenAfter = false, quitAfter = true)
+            quit()
             return
         }
         think(text)
@@ -405,6 +419,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             if (wanted.isNotBlank()) tts.voices?.firstOrNull { it.name == wanted }?.let { tts.voice = it }
             tts.setSpeechRate(Prefs.rate(this))
             tts.setPitch(Prefs.pitch(this))
+            Log.i(TAG, "applyVoice: lang=${Prefs.lang(this)} voice=${tts.voice?.name} rate=${Prefs.rate(this)} pitch=${Prefs.pitch(this)}")
         } catch (e: Exception) { Log.e(TAG, "applyVoice", e) }
     }
 
