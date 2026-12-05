@@ -75,6 +75,11 @@ class Actions(private val ctx: Context) {
     }
 
     private fun navigate(dest: String): String {
+        val key = dest.trim().lowercase()
+        if (key in listOf("zuhause", "zu hause", "nach hause", "home", "heim") && Prefs.home(ctx).isBlank())
+            return "Deine Adresse für Zuhause fehlt noch. Trag sie in der Jarvis-App unter Setup ein."
+        if (key in listOf("arbeit", "zur arbeit", "büro", "work") && Prefs.work(ctx).isBlank())
+            return "Deine Adresse für die Arbeit fehlt noch. Trag sie in der Jarvis-App unter Setup ein."
         val d = place(dest)
         if (d.isBlank()) return "Kein Ziel angegeben."
         try {
