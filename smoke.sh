@@ -56,6 +56,7 @@ cmd "__settings geminiKey=AIzaTEST123;useAi=false"; sleep 2
 cmd "Wie spät ist es"; sleep 7
 mark "KI an mit falschem Schlüssel"
 cmd "__settings useAi=true"; sleep 2
+cmd "Stell einen Timer auf 2 Minuten"; sleep 6
 cmd "Erzähl mir einen Witz"; sleep 25
 cmd "__settings geminiKey=;useAi=true"; sleep 2
 
@@ -100,6 +101,8 @@ check "Fehlende Heimadresse erklärt" "Adresse für Zuhause fehlt"
 check "Sprache/Tempo/Tonhöhe übernommen" "applyVoice: lang=en-US .*rate=1.5 pitch=0.8"
 check "KI aus = offline trotz Schlüssel" "test-settings: .*\"useAi\":false"
 check "KI-Fehler sauber gemeldet" "Schlüssel stimmt nicht|KI gerade nicht|überlastet|schiefgegangen"
+check "Feste Befehle sofort, auch mit KI an" "jarvis: Timer auf 2 Minuten gestellt"
+check "Schnellweg ohne KI genutzt" "brain: schnell ohne KI"
 check "Stopp beendet Jarvis" "quit: Jarvis wird beendet"
 check "Dienst wirklich beendet" "Dienst beendet"
 check_talk_returns
