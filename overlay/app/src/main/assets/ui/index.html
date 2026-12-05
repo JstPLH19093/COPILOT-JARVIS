@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Jarvis</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -18,7 +18,7 @@ main{flex:1;overflow-y:auto;padding:14px 14px 24px}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
 h1{font:700 20px Orbitron,sans-serif;letter-spacing:.18em;color:var(--cy2);text-shadow:0 0 12px rgba(25,227,255,.6)}
 h2{font:600 20px Rajdhani,sans-serif;color:#fff;text-align:center;margin-bottom:10px;letter-spacing:.02em}
-.top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px;border-bottom:1px solid rgba(0,229,255,.15)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:max(14px,env(safe-area-inset-top)) 16px 8px;border-bottom:1px solid rgba(0,229,255,.15)}
 .clock{font:600 22px Orbitron,sans-serif;color:var(--cy)}
 .chip{font:600 12px Orbitron,sans-serif;letter-spacing:.08em;padding:4px 10px;border:1px solid var(--line);border-radius:20px;color:var(--cy2);text-transform:uppercase}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px;position:relative;
@@ -89,12 +89,15 @@ h2{font:600 20px Rajdhani,sans-serif;color:#fff;text-align:center;margin-bottom:
 .field{margin-top:10px}
 .field label{display:block;color:var(--mute);font-size:14px;margin-bottom:3px}
 .field input{width:100%;min-height:46px;border-radius:10px;border:1px solid var(--line);background:rgba(6,20,32,.9);color:var(--ink);padding:0 12px;font:500 16px Rajdhani,sans-serif;outline:none}
+.field select{width:100%;min-height:46px;border-radius:10px;border:1px solid var(--line);background:rgba(6,20,32,.9);color:var(--ink);padding:0 10px;font:500 16px Rajdhani,sans-serif}
+.field input[type=range]{min-height:36px;padding:0;accent-color:var(--cy);background:none;border:0}
+.row2{display:flex;gap:8px}.row2 .btn{flex:1}
 .toggle{display:flex;justify-content:space-between;align-items:center;margin-top:12px;min-height:44px}
 .toggle input{width:22px;height:22px;accent-color:var(--cy)}
 .hint{color:var(--mute);font-size:14px;margin-top:8px}
 a.link{color:var(--cy)}
 /* Tabs */
-nav{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid rgba(0,229,255,.2);background:rgba(4,10,18,.97)}
+nav{display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);border-top:1px solid rgba(0,229,255,.2);background:rgba(4,10,18,.97)}
 nav button{background:none;border:0;color:var(--mute);min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 11px Orbitron,sans-serif;letter-spacing:.04em;position:relative}
 nav button svg{width:22px;height:22px}
 nav button.on{color:var(--cy);text-shadow:0 0 8px var(--cy)}
@@ -178,7 +181,18 @@ nav button.on::before{content:"";position:absolute;top:0;left:25%;right:25%;heig
     <!-- SETUP -->
     <section class="view" id="v-setup">
       <div class="panel"><h2>Einrichtung</h2><div id="checks"></div></div>
-      <div class="panel"><h2>KI-Schlüssel</h2>
+      <div class="panel"><h2>Sprache &amp; Stimme</h2>
+        <div class="field"><label>Sprache (Erkennung, Stimme und KI-Antworten)</label>
+          <select id="s-lang"><option value="de-DE">Deutsch (Deutschland)</option><option value="de-AT">Deutsch (Österreich)</option><option value="de-CH">Deutsch (Schweiz)</option><option value="en-US">English (USA)</option><option value="en-GB">English (UK)</option></select></div>
+        <div class="field"><label>Stimme</label><select id="s-voice"><option value="">Standardstimme</option></select></div>
+        <div class="field"><label>Tempo: <span id="rateV">1.00</span></label><input type="range" id="s-rate" min="0.5" max="2" step="0.05" value="1"></div>
+        <div class="field"><label>Tonhöhe: <span id="pitchV">1.00</span></label><input type="range" id="s-pitch" min="0.5" max="2" step="0.05" value="1"></div>
+        <div class="row2"><button class="btn small" id="preview">STIMME TESTEN</button><button class="btn small" id="ttsdata">MEHR STIMMEN</button></div>
+        <p class="hint">Die festen Offline-Befehle verstehen Deutsch. Weitere Stimmen lädst du über „Mehr Stimmen“ (Google-Sprachausgabe).</p>
+        <button class="btn" id="save2">SPEICHERN</button>
+      </div>
+      <div class="panel"><h2>KI</h2>
+        <label class="toggle"><span>KI benutzen (aus = nur feste Befehle, ohne Internet)</span><input type="checkbox" id="s-useAi"></label>
         <p class="hint" style="margin-top:0">Ohne Schlüssel läuft Jarvis im Offline-Modus mit festen Befehlen. Für freie Sätze: kostenlosen Gemini-Schlüssel holen (nur Google-Konto nötig).</p>
         <button class="btn small" id="aistudio">GEMINI-SCHLÜSSEL HOLEN</button>
         <div class="field"><label>Gemini-API-Schlüssel (kostenlos)</label><input id="s-geminiKey" placeholder="AIza…" autocomplete="off"></div>
@@ -235,7 +249,7 @@ setInterval(() => {
 }, 90);
 
 /* Sprachbefehle */
-const CMDS = [['Nachrichten vorlesen','Lies meine neuen Nachrichten vor'],['Navigiere nach Hause','Navigiere nach Hause'],['Musik abspielen','Spiel meine Lieblingsmusik'],['Termine heute','Was steht heute im Kalender?'],['Timer 10 Min','Stell einen Timer auf 10 Minuten'],['Wie spät ist es?','Wie spät ist es?']];
+const CMDS = [['Nachrichten vorlesen','Lies meine neuen Nachrichten vor'],['Navigiere nach Hause','Navigiere nach Hause'],['Musik abspielen','Spiel meine Lieblingsmusik'],['Termine heute','Was steht heute im Kalender?'],['Timer 10 Min','Stell einen Timer auf 10 Minuten'],['Wie spät ist es?','Wie spät ist es?'],['Stopp','Stopp']];
 $('#cmds').innerHTML = CMDS.map((c, i) => `<button class="cmd" data-i="${i}">${esc(c[0])} <b>›</b></button>`).join('');
 $('#cmds').addEventListener('click', e => { const b = e.target.closest('.cmd'); if (b) J.send(CMDS[b.dataset.i][1]); });
 
@@ -258,12 +272,28 @@ $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') sendQ(); });
 $('#inbox').addEventListener('click', e => { const it = e.target.closest('[data-t]'); if (it) J.send('Lies mir die Nachrichten von ' + it.dataset.t + ' vor'); });
 $('#calTalk').addEventListener('click', () => J.send('Was steht diese Woche im Kalender?'));
 $('#aistudio').addEventListener('click', () => J.open('aistudio'));
-$('#save').addEventListener('click', () => {
+const saveAll = () => {
   const o = {};
-  ['geminiKey','geminiModel','apiKey','home','work'].forEach(k => o[k] = $('#s-' + k).value);
+  ['geminiKey','geminiModel','apiKey','home','work','lang','voice'].forEach(k => o[k] = $('#s-' + k).value);
   o.announce = $('#s-announce').checked;
+  o.useAi = $('#s-useAi').checked;
+  o.rate = parseFloat($('#s-rate').value); o.pitch = parseFloat($('#s-pitch').value);
   J.save(JSON.stringify(o)); settingsLoaded = false; setTimeout(refresh, 300);
-});
+};
+$('#save').addEventListener('click', saveAll);
+$('#save2').addEventListener('click', saveAll);
+const fillVoices = (lang, selected) => {
+  let list = [];
+  try { list = JSON.parse(J.voices ? J.voices(lang) : '[]'); } catch (e) {}
+  $('#s-voice').innerHTML = '<option value="">Standardstimme</option>' + list.map(v => `<option value="${esc(v.name)}">${esc(v.label)}</option>`).join('');
+  $('#s-voice').value = list.some(v => v.name === selected) ? selected : '';
+  if (!list.length && J.voices) setTimeout(() => { if (view === 'setup' && $('#s-voice').options.length < 2) fillVoices($('#s-lang').value, selected); }, 1500);
+};
+$('#s-lang').addEventListener('change', () => fillVoices($('#s-lang').value, ''));
+const showRange = () => { $('#rateV').textContent = parseFloat($('#s-rate').value).toFixed(2); $('#pitchV').textContent = parseFloat($('#s-pitch').value).toFixed(2); };
+$('#s-rate').addEventListener('input', showRange); $('#s-pitch').addEventListener('input', showRange);
+$('#preview').addEventListener('click', () => J.preview && J.preview($('#s-lang').value, $('#s-voice').value, parseFloat($('#s-rate').value), parseFloat($('#s-pitch').value)));
+$('#ttsdata').addEventListener('click', () => J.open('ttsdata'));
 $('#checks').addEventListener('click', e => {
   const b = e.target.closest('button[data-o]'); if (!b) return;
   if (b.dataset.o === 'model') J.downloadModel(); else J.open(b.dataset.o);
@@ -334,6 +364,10 @@ function renderSetup() {
     const s = S.settings;
     ['geminiKey','geminiModel','apiKey','home','work'].forEach(k => $('#s-' + k).value = s[k] || '');
     $('#s-announce').checked = !!s.announce;
+    $('#s-useAi').checked = s.useAi !== false;
+    $('#s-lang').value = s.lang || 'de-DE';
+    $('#s-rate').value = s.rate || 1; $('#s-pitch').value = s.pitch || 1; showRange();
+    fillVoices($('#s-lang').value, s.voice || '');
   }
 }
 
