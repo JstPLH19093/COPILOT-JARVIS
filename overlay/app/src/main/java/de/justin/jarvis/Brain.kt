@@ -12,7 +12,7 @@ import java.util.Date
 import java.util.Locale
 
 /** API-Fehler mit HTTP-Code, damit wir bei Überlastung ausweichen können. */
-class ApiException(val code: Int, message: String) : IOException(message)
+class ApiException(val code: Int, message: String, val keyError: Boolean = false) : IOException(message)
 
 /**
  * Versteht Befehle: mit Gemini (kostenloser Schlüssel), Claude (optional)
@@ -64,12 +64,12 @@ class Brain(private val ctx: Context) {
             if (mode == "gemini") gemini(userText) else claude(userText)
         } catch (e: Exception) {
             history = JSONArray()
-            val overloaded = e is ApiException && e.code in setOf(429, 500, 502, 503, 504)
+            val overloaded = e is ApiException && !e.keyError
             if (overloaded || e is java.net.SocketTimeoutException || e is java.net.UnknownHostException ||
                 e is java.net.ConnectException || (e.message ?: "").contains("timeout", true)) {
                 val local = offline(text)
                 if (!local.startsWith(OFFLINE_HELP)) local
-                else if (overloaded) "Die KI ist gerade überlastet, versuch es gleich nochmal. Einfache Befehle wie Antworte Lynn oder Navigiere nach Hause gehen trotzdem."
+                else if (overloaded) "Die KI hat gerade ein Problem, versuch es gleich nochmal. Einfache Befehle wie Antworte Lynn oder Navigiere nach Hause gehen trotzdem."
                 else "Ich erreiche die KI gerade nicht, das Internet ist zu langsam. Einfache Befehle wie Antworte Lynn oder Navigiere nach Hause gehen trotzdem."
             } else throw e
         }
@@ -147,7 +147,7 @@ class Brain(private val ctx: Context) {
                 Log.i(JarvisService.TAG, "gemini: $model in ${System.currentTimeMillis() - t0} ms")
                 return r
             } catch (e: ApiException) {
-                if (e.code !in setOf(404, 429, 500, 502, 503, 504)) throw e
+                if (e.keyError) throw e
                 lastError = e
                 // Nicht ewig andere Modelle probieren – lieber schnell offline antworten
                 if (System.currentTimeMillis() - started > 8_000) break
@@ -208,13 +208,16 @@ class Brain(private val ctx: Context) {
         if (looseReply) localReply(raw, strict = false)?.let { return it }
         if (Regex("^(nein|nö|ne|nee|abbrechen|danke|passt schon)$").matches(s)) return "Okay."
         if (Regex("nachricht|geschrieben|vorlesen|lies").containsMatchIn(s)) {
+            MessageListener.refresh(ctx)
             val list = MessageStore.all()
-            if (list.isEmpty()) return "Seit dem Start sind keine Nachrichten gekommen."
+            if (list.isEmpty()) return actions.noMessages()
             val who = Regex("(?:von|hat)\\s+(\\p{L}+)").find(s)?.groupValues?.get(1)
             val c = who?.let { MessageStore.find(it) } ?: list.first()
             draft = null
             lastChat = c.title
-            return "${c.title} schreibt: ${c.lines.takeLast(3).joinToString(". ")}. Willst du antworten?"
+            val said = c.lines.filter { it.isNotBlank() && !it.startsWith("Ich: ") }.takeLast(3)
+                .joinToString(" ") { l -> l.trim().let { if (it.last() in ".!?") it else "$it." } }
+            return "${c.title} schreibt: $said Willst du antworten?"
         }
         var m = Regex("(?:navigier\\w*|fahr\\w*|route|bring mich)\\s+(?:mich\\s+)?(?:nach|zu[rm]?|zur|in die|ins)?\\s*(.+)").find(s)
         if (m != null) return a("navigate", "destination" to m.groupValues[1].replace(Regex("^hause$"), "zuhause"))
@@ -266,14 +269,15 @@ class Brain(private val ctx: Context) {
             if (yes.containsMatchIn(s)) return actions.run("reply_message", JSONObject().put("contact", who).put("text", msg))
             if (no.containsMatchIn(s)) return "Okay, nicht gesendet."
         }
-        val m = Regex("^(?:antworte|antwort an|antworte an|schreib|schreibe|sag)\\s+(.+?)\\s*[:,]?\\s+(?:dass\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(t)
+        val m = Regex("^(?:antworte|antwort an|antworte an|schreib|schreibe|sag|schick|schicke|sende)\\s+(.+?)\\s*[:,]?\\s+(?:dass\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(t)
             ?: return null
         if (s.startsWith("sag mir")) return null
-        val whoRaw = m.groupValues[1].removePrefix("an ").trim()
+        val whoRaw = m.groupValues[1].removePrefix("an ").removeSuffix(" eine nachricht").removeSuffix(" ne nachricht").trim()
         val chat = MessageStore.find(whoRaw)
         if (strict && chat == null) return null
         val who = chat?.title ?: whoRaw
-        val msg = emojis(m.groupValues[2])
+        val msg = emojis(m.groupValues[2].replace(Regex("^(eine |ne )?nachricht\\s*[:,]?\\s*(dass\\s+)?", RegexOption.IGNORE_CASE), ""))
+        if (msg.isBlank()) return null
         draft = who to msg
         return "Ich schicke an $who: $msg. Senden?"
     }
@@ -330,7 +334,7 @@ Jetzt: $now. Zuhause: $home. Arbeit: $work.
         val txt = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         c.disconnect()
         if (code == 401 || code == 403 || (code == 400 && txt.contains("API key", true)))
-            throw ApiException(code, "Der $who-Schlüssel stimmt nicht.")
+            throw ApiException(code, "Der $who-Schlüssel stimmt nicht.", keyError = true)
         if (code == 404) throw ApiException(code, "Das Modell $model gibt es nicht. Lass das Modellfeld leer oder trag ein anderes ein.")
         if (code == 429) throw ApiException(code, "Zu viele Anfragen, kurz warten.")
         if (code == 503 || code == 500 || code == 502 || code == 504) throw ApiException(code, "$who ist gerade überlastet.")
