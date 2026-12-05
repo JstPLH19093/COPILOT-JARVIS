@@ -20,6 +20,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -30,7 +31,8 @@ import org.vosk.android.RecognitionListener as VoskListener
 
 /**
  * Läuft im Hintergrund: hört auf „Jarvis“, nimmt dann den Befehl auf,
- * fragt Claude und spricht die Antwort.
+ * versteht ihn (KI oder offline) und spricht die Antwort.
+ * „Stopp“ bricht jederzeit ab, auch während Jarvis spricht.
  */
 class JarvisService : Service(), TextToSpeech.OnInitListener {
 
@@ -38,9 +40,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_TALK = "de.justin.jarvis.TALK"
         const val ACTION_STOP = "de.justin.jarvis.STOP"
         const val ACTION_TEXT = "de.justin.jarvis.TEXT"
+        const val ACTION_SETTINGS = "de.justin.jarvis.SETTINGS"
         const val EXTRA_TEXT = "text"
         private const val CHANNEL = "jarvis"
         private const val NOTIF_ID = 1
+        const val TAG = "JarvisTest"
 
         @Volatile var running = false
         @Volatile var status = "Aus"
@@ -53,6 +57,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         private var commandsDay = -1
 
         fun addLog(who: String, text: String) = synchronized(log) {
+            Log.i(TAG, "$who: $text")
             log.add(Triple(who, text, System.currentTimeMillis()))
             while (log.size > 40) log.removeAt(0)
             if (who == "du") {
@@ -61,6 +66,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 commandsToday++
             }
         }
+
+        private val STOP_WORDS = Regex("^(stopp?|halt|abbrechen|abbruch|ruhe|sei still|schon gut|vergiss es|nichts|cancel|never mind)$")
+        private val QUIT_WORDS = Regex("^(jarvis )?(beenden|beende dich|ausschalten|schalte dich aus|aus|tschüss|tschüs|bis später|shut down|quit)$")
     }
 
     private enum class S { OFF, WAKE, COMMAND, THINK, SPEAK }
@@ -78,6 +86,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private lateinit var am: AudioManager
     private var focus: AudioFocusRequest? = null
     private var tone: ToneGenerator? = null
+    private var thinkId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -94,35 +103,39 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 startForeground(NOTIF_ID, n)
             }
         } catch (e: Exception) {
-            setStatus("Konnte nicht starten: Mikrofon-Berechtigung fehlt?")
+            Log.e(TAG, "startForeground fehlgeschlagen", e)
+            status = "Konnte nicht starten: Mikrofon-Berechtigung fehlt?"
+            onStatus?.invoke(status)
             stopSelf()
             return
         }
         running = true
+        phase = "wake"
         tts = TextToSpeech(this, this)
         tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 70) } catch (_: Exception) { null }
         MessageStore.listener = { c -> main.post { announce(c) } }
-        setStatus("Lade Weckwort …")
+        setStatus("Bereit – tippe auf den Kern oder sag „Jarvis“")
         exec.execute {
             val dir = ModelFiles.dir(this)
             if (dir != null) {
-                try { model = Model(dir.absolutePath) } catch (_: Exception) { model = null }
+                try { model = Model(dir.absolutePath) } catch (e: Exception) { Log.e(TAG, "Modell", e); model = null }
             }
-            main.post { if (running && state == S.OFF) startWake() }
+            main.post { if (running && (state == S.OFF || state == S.WAKE)) startWake() }
         }
+        state = S.WAKE
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!running) return START_NOT_STICKY
         when (intent?.action) {
             ACTION_STOP -> stopSelf()
-            ACTION_TALK -> main.post {
-                if (state == S.WAKE || state == S.OFF) {
-                    stopWake(); beep(); main.postDelayed({ startCommand() }, 300)
-                }
-            }
+            ACTION_TALK -> main.post { talkNow() }
+            ACTION_SETTINGS -> main.post { applyVoice() }
             ACTION_TEXT -> intent.getStringExtra(EXTRA_TEXT)?.let { t ->
-                main.post { if (state == S.WAKE || state == S.OFF) { stopWake(); think(t) } }
+                main.post {
+                    interrupt()
+                    handleText(t)
+                }
             }
         }
         return START_NOT_STICKY
@@ -133,10 +146,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         state = S.OFF
         main.removeCallbacksAndMessages(null)
         MessageStore.listener = null
-        stopWake()
+        stopVosk()
         try { sr?.destroy() } catch (_: Exception) {}
         sr = null
-        if (::tts.isInitialized) tts.shutdown()
+        if (::tts.isInitialized) { try { tts.stop(); tts.shutdown() } catch (_: Exception) {} }
         tone?.release()
         releaseFocus()
         exec.execute { try { model?.close() } catch (_: Exception) {} }
@@ -147,23 +160,73 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         super.onDestroy()
     }
 
-    // ---------- Weckwort (offline, Vosk) ----------
+    /** Sprechen-Knopf: bricht alles ab und hört sofort zu. */
+    private fun talkNow() {
+        interrupt()
+        beep()
+        main.postDelayed({ startCommand(0) }, 450)
+    }
 
-    private val wakeListener = object : VoskListener {
-        override fun onPartialResult(hypothesis: String?) = check(hypothesis)
-        override fun onResult(hypothesis: String?) = check(hypothesis)
+    /** Stoppt Sprechen, Zuhören und Weckwort – ohne den Dienst zu beenden. */
+    private fun interrupt() {
+        main.removeCallbacksAndMessages(null)
+        thinkId++
+        stopVosk()
+        if (::tts.isInitialized) { try { tts.stop() } catch (_: Exception) {} }
+        sr?.let { finish(it) }
+    }
+
+    // ---------- Offline-Erkennung mit Vosk: Weckwort „Jarvis“ und „Stop“ während Jarvis spricht ----------
+
+    private val voskListener = object : VoskListener {
+        override fun onPartialResult(hypothesis: String?) = heard(hypothesis)
+        override fun onResult(hypothesis: String?) = heard(hypothesis)
         override fun onFinalResult(hypothesis: String?) {}
-        override fun onError(exception: Exception?) { setStatus("Weckwort-Fehler: ${exception?.message}") }
+        override fun onError(exception: Exception?) { Log.e(TAG, "Vosk", exception) }
         override fun onTimeout() {}
     }
 
-    private fun check(h: String?) {
-        if (state != S.WAKE || h == null) return
-        if (h.contains("jarvis")) {
-            stopWake()
-            beep()
-            main.postDelayed({ startCommand() }, 300)
+    private fun heard(h: String?) {
+        if (h == null) return
+        val text = h.lowercase()
+        when (state) {
+            S.WAKE -> if (text.contains("jarvis")) {
+                stopVosk(); beep()
+                main.postDelayed({ startCommand(0) }, 450)
+            }
+            S.SPEAK -> {
+                if (text.contains("stop")) {
+                    interrupt()
+                    brain.clearPending()
+                    setStatus("Gestoppt")
+                    main.postDelayed({ startWake() }, 300)
+                } else if (text.contains("jarvis")) {
+                    talkNow()
+                }
+            }
+            else -> {}
         }
+    }
+
+    private fun startVosk(grammar: String) {
+        stopVosk()
+        val m = model ?: return
+        try {
+            val r = Recognizer(m, 16000f, grammar)
+            rec = r
+            vosk = SpeechService(r, 16000f).also { it.startListening(voskListener) }
+        } catch (e: Exception) {
+            Log.e(TAG, "Vosk-Start", e)
+            stopVosk()
+        }
+    }
+
+    private fun stopVosk() {
+        try { vosk?.stop() } catch (_: Exception) {}
+        try { vosk?.shutdown() } catch (_: Exception) {}
+        vosk = null
+        try { rec?.close() } catch (_: Exception) {}
+        rec = null
     }
 
     private fun startWake() {
@@ -171,57 +234,77 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (!running) return
         state = S.WAKE
         phase = "wake"
-        val m = model
-        if (m == null) {
-            setStatus("Bereit – tippe auf „Sprechen“ (Weckwort noch nicht geladen)")
+        if (model == null) {
+            setStatus("Bereit – tippe auf den Kern (Weckwort noch nicht geladen)")
             return
         }
-        try {
-            val r = Recognizer(m, 16000f, "[\"jarvis\", \"hey jarvis\", \"[unk]\"]")
-            rec = r
-            vosk = SpeechService(r, 16000f).also { it.startListening(wakeListener) }
-            setStatus("Hört auf „Jarvis“")
-        } catch (e: Exception) {
-            setStatus("Mikrofon belegt – tippe auf „Sprechen“")
-        }
+        startVosk("[\"jarvis\", \"hey jarvis\", \"[unk]\"]")
+        setStatus(if (vosk != null) "Hört auf „Jarvis“" else "Bereit – tippe auf den Kern")
     }
 
-    private fun stopWake() {
-        try { vosk?.stop(); vosk?.shutdown() } catch (_: Exception) {}
-        vosk = null
-        try { rec?.close() } catch (_: Exception) {}
-        rec = null
-    }
+    // ---------- Befehl aufnehmen (Android-Spracherkennung) ----------
 
-    // ---------- Befehl aufnehmen (Google-Spracherkennung, Deutsch) ----------
-
-    private fun startCommand() {
+    private fun startCommand(attempt: Int) {
         if (!running) return
+        stopVosk()
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            say("Auf diesem Handy ist keine Spracherkennung verfügbar.", listenAfter = false)
+            say("Auf diesem Handy ist keine Spracherkennung verfügbar. Installiere oder aktiviere die Google-App.", listenAfter = false)
             return
         }
         grabFocus()
         state = S.COMMAND
         phase = "listen"
         setStatus("Ich höre …")
-        try { sr?.destroy() } catch (_: Exception) {}
-        val s = SpeechRecognizer.createSpeechRecognizer(this)
+        sr?.let { finish(it) }
+        val s = try { SpeechRecognizer.createSpeechRecognizer(this) } catch (e: Exception) {
+            Log.e(TAG, "createSpeechRecognizer", e); null
+        }
+        if (s == null) { setStatus("Spracherkennung startet nicht"); startWake(); return }
         sr = s
+        var speechStarted = false
+        val watchdog = Runnable {
+            // Falls die Erkennung hängen bleibt: abbrechen statt ewig „Ich höre …“
+            if (sr === s && state == S.COMMAND) {
+                Log.w(TAG, "Spracherkennung hing – Abbruch (speechStarted=$speechStarted)")
+                finish(s)
+                if (!speechStarted && attempt == 0) main.postDelayed({ startCommand(1) }, 500)
+                else { setStatus("Nichts gehört"); startWake() }
+            }
+        }
         s.setRecognitionListener(object : android.speech.RecognitionListener {
             override fun onResults(results: Bundle?) {
+                if (sr !== s) return
+                main.removeCallbacks(watchdog)
                 val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 finish(s)
-                if (t.isNullOrBlank()) startWake() else think(t)
+                if (t.isNullOrBlank()) { setStatus("Nichts verstanden"); startWake() } else handleText(t)
             }
             override fun onError(error: Int) {
+                if (sr !== s) return
+                main.removeCallbacks(watchdog)
                 finish(s)
+                Log.w(TAG, "Spracherkennung Fehler $error (Versuch $attempt)")
+                val retry = error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT ||
+                    error == SpeechRecognizer.ERROR_AUDIO || error == 11 /* ERROR_SERVER_DISCONNECTED */
+                if (retry && attempt == 0) {
+                    main.postDelayed({ startCommand(1) }, 700)
+                    return
+                }
                 brain.clearPending()
-                setStatus("Nichts verstanden")
+                setStatus(when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Nichts verstanden"
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Spracherkennung: kein Internet"
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mikrofon-Berechtigung fehlt"
+                    else -> "Spracherkennung-Fehler $error"
+                })
                 startWake()
             }
-            override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
+            override fun onReadyForSpeech(params: Bundle?) { setStatus("Ich höre … sprich jetzt") }
+            override fun onBeginningOfSpeech() {
+                speechStarted = true
+                main.removeCallbacks(watchdog)
+                main.postDelayed(watchdog, 20_000)
+            }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
@@ -231,20 +314,51 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
+        val lang = Prefs.lang(this)
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        s.startListening(i)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        try {
+            s.startListening(i)
+            main.postDelayed(watchdog, 9_000)
+        } catch (e: Exception) {
+            Log.e(TAG, "startListening", e)
+            finish(s)
+            setStatus("Spracherkennung startet nicht")
+            startWake()
+        }
     }
 
     private fun finish(s: SpeechRecognizer) {
+        try { s.cancel() } catch (_: Exception) {}
         try { s.destroy() } catch (_: Exception) {}
         if (sr === s) sr = null
     }
 
-    // ---------- Denken & Sprechen ----------
+    // ---------- Verstehen & Sprechen ----------
+
+    private fun handleText(raw: String) {
+        val text = raw.trim()
+        val norm = text.lowercase(Locale.GERMAN).trim().trimEnd('.', '!', '?')
+        if (STOP_WORDS.matches(norm)) {
+            addLog("du", text)
+            brain.clearPending()
+            brain.reset()
+            setStatus("Gestoppt")
+            startWake()
+            return
+        }
+        if (QUIT_WORDS.matches(norm)) {
+            addLog("du", text)
+            say("Bis später.", listenAfter = false, quitAfter = true)
+            return
+        }
+        think(text)
+    }
 
     private fun think(text: String) {
         state = S.THINK
@@ -252,32 +366,50 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         addLog("du", text)
         grabFocus()
         setStatus("„$text“ – denke nach …")
+        val id = ++thinkId
         exec.execute {
             val answer = try {
                 brain.handle(text)
             } catch (e: Exception) {
+                Log.e(TAG, "Brain", e)
                 "Da ist was schiefgegangen. ${e.message ?: ""}".trim()
             }
-            main.post { if (running) say(answer) }
+            main.post { if (running && id == thinkId) say(answer) }
         }
     }
 
-    private fun say(text: String, listenAfter: Boolean = text.trim().endsWith("?")) {
+    private fun say(text: String, listenAfter: Boolean = text.trim().endsWith("?"), quitAfter: Boolean = false) {
         state = S.SPEAK
         phase = "speak"
         addLog("jarvis", text)
         grabFocus()
         setStatus("Jarvis: $text")
+        val id = if (quitAfter) "quit" else if (listenAfter) "ask" else "done"
         if (!ttsReady) {
-            main.postDelayed({ if (listenAfter) startCommand() else startWake() }, 600)
+            main.postDelayed({ afterSpeak(id) }, 800)
             return
         }
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, if (listenAfter) "ask" else "done")
+        applyVoice()
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+        // Während Jarvis spricht: „Stop“ oder „Jarvis“ unterbricht (nur mit Weckwort-Modell möglich).
+        if (!quitAfter) main.postDelayed({ if (state == S.SPEAK) startVosk("[\"stop\", \"jarvis\", \"[unk]\"]") }, 400)
+    }
+
+    /** Übernimmt Sprache, Stimme, Tempo und Tonhöhe aus den Einstellungen. */
+    private fun applyVoice() {
+        if (!ttsReady) return
+        try {
+            val loc = Locale.forLanguageTag(Prefs.lang(this))
+            tts.language = loc
+            val wanted = Prefs.voice(this)
+            if (wanted.isNotBlank()) tts.voices?.firstOrNull { it.name == wanted }?.let { tts.voice = it }
+            tts.setSpeechRate(Prefs.rate(this))
+            tts.setPitch(Prefs.pitch(this))
+        } catch (e: Exception) { Log.e(TAG, "applyVoice", e) }
     }
 
     override fun onInit(result: Int) {
-        if (result != TextToSpeech.SUCCESS) return
-        tts.language = Locale.GERMANY
+        if (result != TextToSpeech.SUCCESS) { Log.e(TAG, "TTS init $result"); return }
         tts.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -291,18 +423,25 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             override fun onError(utteranceId: String?) { main.post { afterSpeak(utteranceId) } }
         })
         ttsReady = true
+        applyVoice()
     }
 
     private fun afterSpeak(id: String?) {
         if (!running || state != S.SPEAK) return
-        if (id == "ask") main.postDelayed({ startCommand() }, 200) else startWake()
+        stopVosk()
+        when (id) {
+            "quit" -> stopSelf()
+            "ask" -> { beep(); main.postDelayed({ startCommand(0) }, 450) }
+            else -> startWake()
+        }
     }
 
     private fun announce(c: Conv) {
         if (!running || !Prefs.announce(this) || state != S.WAKE) return
         val last = c.lines.lastOrNull() ?: return
-        stopWake()
+        stopVosk()
         brain.setPending("Gerade vorgelesen: Neue Nachricht von ${c.title} (${c.app}): $last")
+        brain.rememberChat(c.title)
         say("Neue Nachricht von ${c.title}: $last. Willst du antworten?", listenAfter = true)
     }
 
@@ -317,17 +456,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val f = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).build())
             .build()
-        am.requestAudioFocus(f)
+        try { am.requestAudioFocus(f) } catch (_: Exception) {}
         focus = f
     }
 
     private fun releaseFocus() {
-        focus?.let { am.abandonAudioFocusRequest(it) }
+        focus?.let { try { am.abandonAudioFocusRequest(it) } catch (_: Exception) {} }
         focus = null
     }
 
     private fun setStatus(s: String) {
         status = s
+        Log.i(TAG, "status: $s")
         onStatus?.invoke(s)
         if (running) {
             try {
