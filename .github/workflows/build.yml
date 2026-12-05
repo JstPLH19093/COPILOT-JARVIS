@@ -20,6 +20,8 @@ jobs:
           if [ -d src/jarvis-copilot ]; then D=src/jarvis-copilot; fi
           echo "D=$D" >> "$GITHUB_ENV"
           if [ ! -f "$D/app/jarvis.keystore" ]; then base64 -d "$D/app/jarvis.keystore.b64" > "$D/app/jarvis.keystore"; fi
+          if [ -d overlay ]; then cp -r overlay/. "$D"/; fi
+          rm -f "$D/app/src/main/res/layout/activity_main.xml" "$D/app/src/main/res/values/styles.xml"
           ls -la "$D" "$D/app"
       - uses: actions/setup-java@v4
         with:
