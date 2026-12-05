@@ -70,6 +70,31 @@ class MainActivity : Activity() {
         val cmd = i.getStringExtra("cmd") ?: return
         Log.i(JarvisService.TAG, "test-cmd: $cmd")
         val svc = Intent(this, JarvisService::class.java)
+        when {
+            cmd == "__model" -> Thread {
+                try { ModelFiles.download(this) { }; Log.i(JarvisService.TAG, "test-model: geladen") }
+                catch (e: Exception) { Log.e(JarvisService.TAG, "test-model: Fehler ${e.message}") }
+            }.start()
+            cmd == "__voices" -> Log.i(JarvisService.TAG, "test-voices de-DE: " + Bridge().voices("de-DE"))
+            cmd.startsWith("__settings ") -> {
+                // Format: key=wert;key=wert (z. B. lang=en-US;rate=1.5;pitch=0.8;useAi=false)
+                val j = JSONObject()
+                cmd.removePrefix("__settings ").split(";").map { it.split("=", limit = 2) }.filter { it.size == 2 }.forEach { (k, v) ->
+                    when (k.trim()) {
+                        "rate", "pitch" -> j.put(k.trim(), v.trim().toDouble())
+                        "useAi", "announce" -> j.put(k.trim(), v.trim().toBoolean())
+                        else -> j.put(k.trim(), v.trim())
+                    }
+                }
+                Prefs.fromJson(this, j)
+                Log.i(JarvisService.TAG, "test-settings: " + Prefs.toJson(this))
+                if (JarvisService.running) startService(Intent(this, JarvisService::class.java).setAction(JarvisService.ACTION_SETTINGS))
+            }
+            else -> testCommand(cmd, svc)
+        }
+    }
+
+    private fun testCommand(cmd: String, svc: Intent) {
         when (cmd) {
             "start" -> startForegroundService(svc)
             "talk" -> startService(svc.setAction(JarvisService.ACTION_TALK))
