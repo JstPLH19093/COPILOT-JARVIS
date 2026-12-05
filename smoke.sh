@@ -47,7 +47,9 @@ cmd "Navigiere nach Hause"; sleep 7
 mark "Stimme und Sprache"
 cmd "__settings lang=en-US;rate=1.5;pitch=0.8"; sleep 3
 cmd "Wie spät ist es"; sleep 8
-cmd "__settings lang=de-DE;rate=1.0;pitch=1.0"; sleep 3
+cmd "__settings lang=de-DE;voice=de-de-x-deb-local;rate=1.0;pitch=1.0"; sleep 3
+cmd "Wie spät ist es"; sleep 7
+cmd "__settings voice=;rate=1.0;pitch=1.0"; sleep 3
 
 mark "KI aus mit Schlüssel"
 cmd "__settings geminiKey=AIzaTEST123;useAi=false"; sleep 2
@@ -101,6 +103,25 @@ check "KI-Fehler sauber gemeldet" "Schlüssel stimmt nicht|KI gerade nicht|über
 check "Stopp beendet Jarvis" "quit: Jarvis wird beendet"
 check "Dienst wirklich beendet" "Dienst beendet"
 check_talk_returns
+check "Stimme gewechselt (de-de-x-deb-local)" "applyVoice: lang=de-DE voice=de-de-x-deb-local"
+check "Vollbild: Status- und Navigationsleiste ausgeblendet" "fullscreen: statusBar=false navBar=false"
+# Zuhören darf nicht hängen: nach „sprich jetzt“ muss Jarvis spätestens nach 10 s wieder bereit sein,
+# und der Notfall-Abbruch („hing“) darf gar nicht nötig sein.
+if grep -q "Spracherkennung hing" "$OUT/jarvis-log.txt"; then
+  echo "FEHLT Zuhören endet sauber (Notfall-Abbruch war nötig)" >> "$OUT/result.txt"; FAIL=1
+else
+  echo "OK    Zuhören endet sauber ohne Notfall-Abbruch" >> "$OUT/result.txt"
+fi
+if awk '
+  function sec(t){ split(t,a,":"); return a[1]*3600+a[2]*60+a[3] }
+  /sprich jetzt/{ s=sec($2); w=1; next }
+  w && /status: (Hört auf|Nichts|Bereit)/{ d=sec($2)-s; if(d>max) max=d; n++; w=0 }
+  END{ printf("Zuhören bis wieder bereit: max %.1f s (%d Mal)\n", max, n) > "/dev/stderr"; exit !(n>=2 && max<=10) }
+' "$OUT/jarvis-log.txt" 2>> "$OUT/result.txt"; then
+  echo "OK    Zuhören dauert höchstens 10 s" >> "$OUT/result.txt"
+else
+  echo "FEHLT Zuhören dauert zu lange" >> "$OUT/result.txt"; FAIL=1
+fi
 
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
   echo "ABSTURZ:" >> "$OUT/result.txt"
