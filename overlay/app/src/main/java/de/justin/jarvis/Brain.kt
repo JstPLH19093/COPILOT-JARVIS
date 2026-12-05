@@ -33,6 +33,10 @@ class Brain(private val ctx: Context) {
 
     fun setPending(s: String) { pending = s }
     fun clearPending() { pending = null }
+    /** „Stopp“: offene Entwürfe und Gesprächsverlauf verwerfen. */
+    fun reset() { draft = null; awaitText = false; lastChat = null; history = JSONArray() }
+    /** Merkt sich den zuletzt angesagten Chat, damit „Ja“ → Antwort klappt. */
+    fun rememberChat(title: String) { lastChat = title; draft = null; awaitText = false }
 
     fun handle(text: String): String {
         val mode = Prefs.mode(ctx)
@@ -259,9 +263,10 @@ class Brain(private val ctx: Context) {
         val now = SimpleDateFormat("EEEE, d. MMMM yyyy, HH:mm", Locale.GERMAN).format(Date())
         val home = Prefs.home(ctx).ifBlank { "nicht eingetragen" }
         val work = Prefs.work(ctx).ifBlank { "nicht eingetragen" }
+        val language = Locale.forLanguageTag(Prefs.lang(ctx)).getDisplayLanguage(Locale.GERMAN).ifBlank { "Deutsch" }
         return """
 Du bist Jarvis, der Sprachassistent von Justin auf seinem Android-Handy. Meist fährt er dabei Auto (Renault Clio mit Android Auto).
-Alles, was du schreibst, wird laut vorgelesen: Antworte auf Deutsch, locker und kurz (höchstens zwei Sätze), ohne Markdown, ohne Listen und ohne Emojis in deiner eigenen Antwort.
+Alles, was du schreibst, wird laut vorgelesen: Antworte auf $language, locker und kurz (höchstens zwei Sätze), ohne Markdown, ohne Listen und ohne Emojis in deiner eigenen Antwort.
 
 Du kannst mit Werkzeugen Nachrichten vorlesen und beantworten (WhatsApp, SMS, Telegram usw.), navigieren, Musik auf Spotify starten, Kontakte anrufen, Apps öffnen, Termine aus dem Kalender lesen sowie Timer und Wecker stellen. Nutze sie direkt, statt nur darüber zu reden.
 
