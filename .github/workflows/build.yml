@@ -1,0 +1,55 @@
+name: APK bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Code aus der ZIP auspacken
+        run: |
+          unzip -o -q jarvis-copilot.zip -d src
+          D=src
+          if [ -d src/jarvis-copilot ]; then D=src/jarvis-copilot; fi
+          echo "D=$D" >> "$GITHUB_ENV"
+          if [ ! -f "$D/app/jarvis.keystore" ]; then base64 -d "$D/app/jarvis.keystore.b64" > "$D/app/jarvis.keystore"; fi
+          ls -la "$D" "$D/app"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: APK bauen
+        run: |
+          set -o pipefail
+          gradle -p "$D" :app:assembleRelease --no-daemon --console=plain 2>&1 | tee build.log
+      - name: APK umbenennen
+        run: cp "$D/app/build/outputs/apk/release/app-release.apk" JarvisCopilot.apk
+      - name: Release veroeffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Jarvis Copilot ${{ github.run_number }}
+          files: JarvisCopilot.apk
+          make_latest: true
+      - name: Fehlerprotokoll speichern
+        if: failure()
+        run: |
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git checkout -B build-log
+          touch build.log
+          grep -n -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -150 > build-errors.txt || true
+          tail -80 build.log >> build-errors.txt || true
+          git add -f build-errors.txt
+          git commit -m "Build-Fehler ${{ github.run_number }}"
+          git push -f origin build-log
