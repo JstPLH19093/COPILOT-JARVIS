@@ -105,7 +105,17 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) fullscreen()
+        if (hasFocus) {
+            fullscreen()
+            // Für den Test: prüfen, ob Status- und Navigationsleiste wirklich weg sind
+            web.postDelayed({
+                try {
+                    val ins = window.decorView.rootWindowInsets
+                    if (Build.VERSION.SDK_INT >= 30 && ins != null) Log.i(JarvisService.TAG,
+                        "fullscreen: statusBar=${ins.isVisible(WindowInsets.Type.statusBars())} navBar=${ins.isVisible(WindowInsets.Type.navigationBars())}")
+                } catch (_: Exception) {}
+            }, 800)
+        }
     }
 
     /** Statusleiste und Navigationsleiste ausblenden – Wischen vom Rand holt sie kurz zurück. */
