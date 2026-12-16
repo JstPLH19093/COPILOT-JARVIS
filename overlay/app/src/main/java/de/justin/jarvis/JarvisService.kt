@@ -324,13 +324,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     loudSeen && now - lastLoud > 1_000 -> softStop("Stille nach dem Sprechen")
                     !loudSeen && now - readyAt > 6_000 -> softStop("keine Sprache gehört")
                     // Nur Geräusche (Motor, Rauschen), aber kein einziges Wort: nicht ewig weiter zuhören
-                    !wordsSeen && now - readyAt > 8_000 -> softStop("nur Geräusche, keine Worte")
+                    !wordsSeen && now - readyAt > 7_000 -> softStop("nur Geräusche, keine Worte")
                     // Wer wirklich spricht (z. B. eine längere Nachricht diktiert), bekommt mehr Zeit
                     now - readyAt > 15_000 -> softStop("Höchstdauer erreicht")
                 }
                 if (softStopped) {
                     main.removeCallbacks(watchdog)
-                    main.postDelayed(watchdog, 3_000)
+                    main.postDelayed(watchdog, 2_000)
                 } else main.postDelayed(this, 200)
             }
         }
