@@ -286,6 +286,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         var floor = Float.MAX_VALUE
         var lastLoud = 0L
         var loudSeen = false
+        var wordsSeen = false   // Spracherkennung hat echte Wörter erkannt (nicht nur Lärm)
         val readyAt = SystemClock.elapsedRealtime()
         fun softStop(reason: String) {
             if (sr !== s || state != S.COMMAND || softStopped) return
@@ -311,7 +312,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 when {
                     loudSeen && now - lastLoud > 1_000 -> softStop("Stille nach dem Sprechen")
                     !loudSeen && now - readyAt > 6_000 -> softStop("keine Sprache gehört")
-                    now - readyAt > 12_000 -> softStop("Höchstdauer erreicht")
+                    // Nur Geräusche (Motor, Rauschen), aber kein einziges Wort: nicht ewig weiter zuhören
+                    !wordsSeen && now - readyAt > 8_000 -> softStop("nur Geräusche, keine Worte")
+                    // Wer wirklich spricht (z. B. eine längere Nachricht diktiert), bekommt mehr Zeit
+                    now - readyAt > 15_000 -> softStop("Höchstdauer erreicht")
                 }
                 if (softStopped) {
                     main.removeCallbacks(watchdog)
@@ -367,7 +371,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             override fun onPartialResults(partialResults: Bundle?) {
                 partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    ?.let { if (it.isNotBlank()) { loudSeen = true; lastLoud = SystemClock.elapsedRealtime(); setStatus("„$it …“") } }
+                    ?.let { if (it.isNotBlank()) { wordsSeen = true; loudSeen = true; lastLoud = SystemClock.elapsedRealtime(); setStatus("„$it …“") } }
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
@@ -384,7 +388,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         try {
             s.startListening(i)
             main.postDelayed(silenceCheck, 300)
-            main.postDelayed(watchdog, 16_000)
+            main.postDelayed(watchdog, 19_000)
         } catch (e: Exception) {
             Log.e(TAG, "startListening", e)
             finish(s)
