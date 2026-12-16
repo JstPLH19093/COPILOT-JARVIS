@@ -57,3 +57,25 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
 }
+
+// Schriften für die Holo-Oberfläche beim Bauen laden (nicht erst auf dem Handy aus dem Internet).
+// Klappt der Download nicht, nimmt die App einfach die Standardschrift.
+val fetchFonts by tasks.registering {
+    val dir = file("src/main/assets/ui/fonts")
+    outputs.dir(dir)
+    doLast {
+        dir.mkdirs()
+        listOf("orbitron" to listOf("500", "700"), "rajdhani" to listOf("500", "600", "700")).forEach { (f, weights) ->
+            weights.forEach { w ->
+                val out = File(dir, "$f-latin-$w-normal.woff2")
+                if (!out.exists()) try {
+                    java.net.URL("https://cdn.jsdelivr.net/npm/@fontsource/$f@5.0.8/files/$f-latin-$w-normal.woff2")
+                        .openStream().use { i -> out.outputStream().use { o -> i.copyTo(o) } }
+                } catch (e: Exception) {
+                    logger.warn("Schrift $f $w nicht geladen: ${e.message}")
+                }
+            }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(fetchFonts) }

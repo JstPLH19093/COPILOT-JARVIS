@@ -22,6 +22,9 @@ class Brain(private val ctx: Context) {
     companion object {
         private val DIRECT_TOOLS = setOf("navigate", "play_music", "call", "open_app", "set_timer", "set_alarm", "reply_message")
         private const val OFFLINE_HELP = "Im Offline-Modus verstehe ich nur feste Befehle, zum Beispiel:"
+        private val WHATSAPP = Regex("\\s*(?:per|über|auf|via|bei)\\s+whats\\s?app", RegexOption.IGNORE_CASE)
+        private val SMS = Regex("\\s*(?:per|über|als|via)\\s+sms", RegexOption.IGNORE_CASE)
+        private val DICTATE = Regex("^(?:jarvis\\s+)?(?:(?:eine |ne |neue )?(?:nachricht|whatsapp|sms) (?:schreiben|diktieren|senden|schicken)|schreib\\w* (?:eine |ne )?(?:neue )?(?:nachricht|whatsapp|sms)|ich (?:will|möchte|muss) (?:eine |ne )?(?:nachricht|whatsapp|sms) (?:schreiben|schicken|senden|diktieren))(?:\\s+(?:per|über) (?:whatsapp|sms))?$")
     }
 
     private var history = JSONArray()
@@ -31,14 +34,36 @@ class Brain(private val ctx: Context) {
     private var draft: Pair<String, String>? = null   // Offline: (Kontakt, Text) wartet auf „ja“
     private var lastChat: String? = null              // Offline: zuletzt vorgelesener Chat
     private var awaitText = false                     // Offline: nächster Satz ist der Antworttext
+    private var awaitWho = false                      // „Nachricht schreiben“: nächster Satz ist der Empfänger
+    private var via = ""                              // "whatsapp" wenn ausdrücklich gewünscht
     private val actions = Actions(ctx)
 
     fun setPending(s: String) { pending = s }
     fun clearPending() { pending = null }
     /** „Stopp“: offene Entwürfe und Gesprächsverlauf verwerfen. */
-    fun reset() { draft = null; awaitText = false; lastChat = null; history = JSONArray() }
+    fun reset() { draft = null; awaitText = false; awaitWho = false; via = ""; lastChat = null; history = JSONArray() }
     /** Merkt sich den zuletzt angesagten Chat, damit „Ja“ → Antwort klappt. */
-    fun rememberChat(title: String) { lastChat = title; draft = null; awaitText = false }
+    fun rememberChat(title: String) { lastChat = title; draft = null; awaitText = false; awaitWho = false }
+
+    /**
+     * Beim Start im Hintergrund: Verbindung zur KI schon aufbauen (TLS-Handshake dauert
+     * über Handy-Hotspot oft eine halbe Sekunde und mehr) und die App-Liste einlesen.
+     */
+    fun warmUp() {
+        try { Actions.appList(ctx) } catch (_: Exception) {}
+        val url = when (Prefs.mode(ctx)) {
+            "gemini" -> "https://generativelanguage.googleapis.com/"
+            "claude" -> "https://api.anthropic.com/"
+            else -> return
+        }
+        try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 5_000; c.readTimeout = 5_000
+            val code = c.responseCode
+            (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes() }
+            Log.i(JarvisService.TAG, "warmup: Verbindung vorbereitet")
+        } catch (e: Exception) { Log.i(JarvisService.TAG, "warmup: ${e.message}") }
+    }
 
     fun handle(text: String): String {
         val mode = Prefs.mode(ctx)
@@ -84,7 +109,7 @@ class Brain(private val ctx: Context) {
                 .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system()))))
                 .put("contents", history)
                 .put("tools", Actions.geminiDefs)
-                .put("generationConfig", JSONObject().put("maxOutputTokens", 400))
+                .put("generationConfig", JSONObject().put("maxOutputTokens", 250))
             val r = geminiCall(body)
             val content = r.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")
                 ?: return "Gemini hat keine Antwort geliefert, versuch es nochmal."
@@ -151,7 +176,6 @@ class Brain(private val ctx: Context) {
                 lastError = e
                 // Nicht ewig andere Modelle probieren – lieber schnell offline antworten
                 if (System.currentTimeMillis() - started > 8_000) break
-                if (i < models.lastIndex) Thread.sleep(250)
             }
         }
         throw lastError ?: IOException("Gemini nicht erreichbar")
@@ -165,7 +189,7 @@ class Brain(private val ctx: Context) {
             val model = Prefs.model(ctx)
             val body = JSONObject()
                 .put("model", model)
-                .put("max_tokens", 700)
+                .put("max_tokens", 400)
                 .put("system", system())
                 .put("tools", Actions.defs)
                 .put("messages", history)
@@ -236,10 +260,10 @@ class Brain(private val ctx: Context) {
         if (m != null) return a("set_alarm", "time" to m.groupValues[1], "label" to "Wecker")
         if (Regex("termin|kalender|heute an|morgen an").containsMatchIn(s))
             return a("get_calendar", "days" to if (s.contains("woche")) "7" else if (s.contains("morgen")) "2" else "1")
-        m = Regex("öffne\\s+(.+)").find(s)
+        m = Regex("(?:öffne|öffnen|starte die app|geh (?:in|auf) die)\\s+(?:die |das |den )?(.+?)(?:\\s+app)?$").find(s)
         if (m != null) return a("open_app", "name" to m.groupValues[1])
         if (Regex("uhr|wie spät").containsMatchIn(s)) return "Es ist " + SimpleDateFormat("HH:mm", Locale.GERMAN).format(Date()) + " Uhr."
-        return OFFLINE_HELP + " Antworte Lynn, bin gleich da. Navigiere nach Hause. Spiel Musik von Cro. Für freie Sätze trag einen kostenlosen Gemini-Schlüssel ein."
+        return OFFLINE_HELP + " Nachricht schreiben. Antworte Lynn, bin gleich da. Navigiere nach Hause. Öffne WhatsApp. Für freie Sätze trag einen kostenlosen Gemini-Schlüssel ein."
     }
 
     /**
@@ -252,12 +276,40 @@ class Brain(private val ctx: Context) {
         val no = Regex("^(nein|nö|ne|abbrechen|stopp|lass)")
         val yes = Regex("^(ja|jo|jep|jawohl|passt|senden|sende|schick|abschicken|okay|ok|genau)\\b")
 
+        if (awaitWho) {
+            awaitWho = false
+            if (no.containsMatchIn(s)) return "Okay."
+            val name = t.removePrefix("an ").removePrefix("An ").trim()
+            via = if (WHATSAPP.containsMatchIn(name)) "whatsapp" else via
+            val clean = name.replace(WHATSAPP, "").replace(SMS, "").trim()
+            val who = MessageStore.find(clean)?.title ?: actions.contactName(clean)
+            if (who == null) {
+                awaitWho = true
+                return "$clean finde ich weder in deinen Chats noch in den Kontakten. An wen?"
+            }
+            lastChat = who; draft = null; awaitText = true
+            return "Was soll ich $who schreiben?"
+        }
         if (awaitText && lastChat != null) {
             awaitText = false
             if (no.containsMatchIn(s)) return "Okay."
             val msg = emojis(t)
             draft = lastChat!! to msg
             return "Ich schicke an $lastChat: $msg. Senden?"
+        }
+        // „Nachricht schreiben“ / „Ich will eine Nachricht schicken“ → An wen? → Text → Senden?
+        if (DICTATE.matches(s)) {
+            draft = null; awaitText = false; lastChat = null; awaitWho = true
+            via = if (WHATSAPP.containsMatchIn(s)) "whatsapp" else ""
+            return "An wen?"
+        }
+        // „Schreib Lynn eine Nachricht“ (ohne Text) → Was soll ich schreiben?
+        Regex("^(?:schreib\\w*|schick\\w*|sende?)\\s+(?:an\\s+)?(.+?)\\s+(?:eine |ne )?(?:nachricht|whatsapp|sms)(?:\\s+(?:per|über|auf) (?:whatsapp|sms))?$").find(s)?.let { mm ->
+            val name = mm.groupValues[1].replace(WHATSAPP, "").replace(SMS, "").trim()
+            val who = MessageStore.find(name)?.title ?: actions.contactName(name) ?: name
+            via = if (WHATSAPP.containsMatchIn(s)) "whatsapp" else ""
+            lastChat = who; draft = null; awaitText = true
+            return "Was soll ich $who schreiben?"
         }
         if (lastChat != null && draft == null && Regex("^(ja|jo|jep|okay|ok)$").matches(s)) {
             awaitText = true
@@ -266,17 +318,27 @@ class Brain(private val ctx: Context) {
         draft?.let { (who, msg) ->
             draft = null
             lastChat = null
-            if (yes.containsMatchIn(s)) return actions.run("reply_message", JSONObject().put("contact", who).put("text", msg))
+            if (yes.containsMatchIn(s)) {
+                val ch = via; via = ""
+                return actions.run("reply_message", JSONObject().put("contact", who).put("text", msg).put("via", ch))
+            }
             if (no.containsMatchIn(s)) return "Okay, nicht gesendet."
         }
         val m = Regex("^(?:antworte|antwort an|antworte an|schreib|schreibe|sag|schick|schicke|sende)\\s+(.+?)\\s*[:,]?\\s+(?:dass\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(t)
             ?: return null
         if (s.startsWith("sag mir")) return null
-        val whoRaw = m.groupValues[1].removePrefix("an ").removeSuffix(" eine nachricht").removeSuffix(" ne nachricht").trim()
+        val viaWa = WHATSAPP.containsMatchIn(t)
+        val whoRaw = m.groupValues[1].removePrefix("an ").replace(WHATSAPP, "").replace(SMS, "")
+            .removeSuffix(" eine nachricht").removeSuffix(" ne nachricht").trim()
         val chat = MessageStore.find(whoRaw)
-        if (strict && chat == null) return null
-        val who = chat?.title ?: whoRaw
-        val msg = emojis(m.groupValues[2].replace(Regex("^(eine |ne )?nachricht\\s*[:,]?\\s*(dass\\s+)?", RegexOption.IGNORE_CASE), ""))
+        // Ohne offenen Chat: im Telefonbuch suchen (dann geht es per SMS bzw. WhatsApp)
+        val contact = if (chat == null) actions.contactName(whoRaw) else null
+        if (strict && chat == null && contact == null) return null
+        val who = chat?.title ?: contact ?: whoRaw
+        via = if (viaWa) "whatsapp" else ""
+        val msg = emojis(m.groupValues[2]
+            .replace(Regex("^\\s*(?:per|über|auf|via)\\s+(?:whats\\s?app|sms)\\s*[:,]?\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("^(eine |ne )?nachricht\\s*[:,]?\\s*(dass\\s+)?", RegexOption.IGNORE_CASE), ""))
         if (msg.isBlank()) return null
         draft = who to msg
         return "Ich schicke an $who: $msg. Senden?"
@@ -311,7 +373,8 @@ Du kannst mit Werkzeugen Nachrichten vorlesen und beantworten (WhatsApp, SMS, Te
 Nachrichten vorlesen: Rufe get_messages auf und lies die passenden Nachrichten natürlich vor („Lynn schreibt: …“).
 Nachrichten beantworten: Schreib den Text so, wie Justin ihn sagt, in seinem Ton. Emojis setzt du als echte Zeichen ein, wenn er sie nennt (Herz → ❤️, Kuss → 😘, lachender Smiley → 😂, Daumen hoch → 👍, Smiley → 😊) oder wenn er „mit Emoji“ sagt.
 Bevor du reply_message aufrufst, sag kurz, was du schickst, und frag „Senden?“. Erst wenn er zustimmt (ja, passt, schick, senden …), rufst du reply_message auf. Sagt er direkt „sofort senden“, sendest du ohne Rückfrage. Will er etwas ändern, passe den Text an und frag erneut.
-Neue Chats anschreiben geht nicht – nur Antworten auf Chats, aus denen kürzlich eine Nachricht kam. Sag das ehrlich, wenn nötig.
+Auch neue Nachrichten an Kontakte ohne offenen Chat gehen mit reply_message: freihändig per SMS. Will er ausdrücklich WhatsApp (via=whatsapp) und es gibt keinen offenen Chat, öffnet sich WhatsApp nur mit fertigem Text und er muss selbst auf Senden tippen – sag das und weise darauf hin, das erst im Stand zu tun.
+Systemeinstellungen wie WLAN, Bluetooth, Ton, Akku oder Standort öffnest du mit open_app.
 
 Wenn deine Antwort mit einer Frage endet, hört das Handy danach automatisch zu. Stelle deshalb nur Rückfragen, wenn du wirklich eine Antwort brauchst.
 Du hast keine Live-Daten zu Wetter, Verkehr oder Blitzern; sag das ehrlich, wenn danach gefragt wird.
@@ -331,8 +394,8 @@ Jetzt: $now. Zuhause: $home. Arbeit: $work.
         headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
         c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         val code = c.responseCode
+        // Kein disconnect(): so bleibt die Verbindung offen und die nächste Anfrage spart den Verbindungsaufbau
         val txt = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-        c.disconnect()
         if (code == 401 || code == 403 || (code == 400 && txt.contains("API key", true)))
             throw ApiException(code, "Der $who-Schlüssel stimmt nicht.", keyError = true)
         if (code == 404) throw ApiException(code, "Das Modell $model gibt es nicht. Lass das Modellfeld leer oder trag ein anderes ein.")
