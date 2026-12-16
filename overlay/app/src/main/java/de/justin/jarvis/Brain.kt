@@ -274,11 +274,14 @@ class Brain(private val ctx: Context) {
         val t = raw.trim().trimEnd('.', '!', '?')
         val s = t.lowercase(Locale.GERMAN)
         val no = Regex("^(nein|nö|ne|abbrechen|stopp|lass)")
+        // Beim Empfänger und beim Nachrichtentext nur abbrechen, wenn NUR das Abbruchwort kommt –
+        // sonst wurden Nachrichten wie „Lass uns essen“ oder „Neue Idee …“ verworfen.
+        val onlyNo = Regex("^(nein|nö|ne|nee|abbrechen|stopp|lass|lass mal|lass es|vergiss es)$")
         val yes = Regex("^(ja|jo|jep|jawohl|passt|senden|sende|schick|abschicken|okay|ok|genau)\\b")
 
         if (awaitWho) {
             awaitWho = false
-            if (no.containsMatchIn(s)) return "Okay."
+            if (onlyNo.matches(s)) return "Okay."
             val name = t.removePrefix("an ").removePrefix("An ").trim()
             via = if (WHATSAPP.containsMatchIn(name)) "whatsapp" else via
             val clean = name.replace(WHATSAPP, "").replace(SMS, "").trim()
@@ -292,7 +295,7 @@ class Brain(private val ctx: Context) {
         }
         if (awaitText && lastChat != null) {
             awaitText = false
-            if (no.containsMatchIn(s)) return "Okay."
+            if (onlyNo.matches(s)) return "Okay."
             val msg = emojis(t)
             draft = lastChat!! to msg
             return "Ich schicke an $lastChat: $msg. Senden?"

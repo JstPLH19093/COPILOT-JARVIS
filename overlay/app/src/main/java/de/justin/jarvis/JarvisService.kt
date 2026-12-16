@@ -23,6 +23,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 import org.vosk.android.SpeechService
@@ -199,26 +200,36 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     // ---------- Offline-Erkennung mit Vosk: Weckwort „Jarvis“ und „Stop“ während Jarvis spricht ----------
 
     private val voskListener = object : VoskListener {
-        override fun onPartialResult(hypothesis: String?) = heard(hypothesis)
-        override fun onResult(hypothesis: String?) = heard(hypothesis)
+        // Zwischenergebnisse nur fürs Weckwort – beim Sprechen zählen nur fertig erkannte Wörter
+        override fun onPartialResult(hypothesis: String?) { if (state == S.WAKE) heard(hypothesis, false) }
+        override fun onResult(hypothesis: String?) = heard(hypothesis, true)
         override fun onFinalResult(hypothesis: String?) {}
         override fun onError(exception: Exception?) { Log.e(TAG, "Vosk", exception) }
         override fun onTimeout() {}
     }
 
-    private fun heard(h: String?) {
+    private fun heard(h: String?, final: Boolean) {
         if (h == null) return
-        val text = h.lowercase()
+        val raw = try { JSONObject(h).let { it.optString("text").ifBlank { it.optString("partial") } } }
+            catch (_: Exception) { h }
+        val text = raw.lowercase().trim()
         when (state) {
             S.WAKE -> if (text.contains("jarvis")) {
                 stopVosk(); beep()
                 main.postDelayed({ startCommand(0) }, 250)
             }
             S.SPEAK -> {
-                if (text.contains("stop")) {
+                // Jarvis' eigene Stimme aus dem Lautsprecher wurde vorher oft als „Stopp“ erkannt
+                // und hat ihn mitten im Satz beendet. Jetzt zählt nur ein einzeln gesagtes Wort.
+                if (!final) return
+                if (text == "stop") {
+                    Log.i(TAG, "barge-in: Stopp – Jarvis schweigt")
                     addLog("du", "Stopp")
-                    quit()
-                } else if (text.contains("jarvis")) {
+                    interrupt()
+                    brain.clearPending()
+                    setStatus("Angehalten")
+                    startWake()
+                } else if (text == "jarvis") {
                     talkNow()
                 }
             }

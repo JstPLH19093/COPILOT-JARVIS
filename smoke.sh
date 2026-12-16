@@ -54,7 +54,7 @@ cmd "ja"; sleep 6
 mark "Nachricht diktieren"
 cmd "Nachricht schreiben"; sleep 5
 cmd "Linn"; sleep 5
-cmd "bin unterwegs"; sleep 5
+cmd "Neue Idee, lass uns später telefonieren"; sleep 5
 cmd "ja"; sleep 6
 
 mark "Systembereich oeffnen"
@@ -128,8 +128,8 @@ check "Antwort wirklich gesendet" "test-reply: bin gleich da"
 check "Senden bestätigt" "jarvis: Gesendet an Lynn ❤️"
 check "Diktieren fragt nach Empfänger" "jarvis: An wen\?"
 check "Diktieren findet Empfänger (Linn = Lynn)" "jarvis: Was soll ich Lynn ❤️ schreiben\?"
-check "Diktierter Text vorbereitet" "jarvis: Ich schicke an Lynn ❤️: bin unterwegs. Senden\?"
-check "Diktierte Nachricht gesendet" "test-reply: bin unterwegs"
+check "Diktierter Text vorbereitet (auch mit „Neue …“/„lass …“)" "jarvis: Ich schicke an Lynn ❤️: Neue Idee, lass uns später telefonieren. Senden\?"
+check "Diktierte Nachricht gesendet" "test-reply: Neue Idee, lass uns später telefonieren"
 check "Systembereich direkt geöffnet" "jarvis: (Bluetooth|Einstellungen) geöffnet"
 check "Stopp beendet Jarvis" "quit: Jarvis wird beendet"
 check "Dienst wirklich beendet" "Dienst beendet"
