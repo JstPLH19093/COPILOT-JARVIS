@@ -90,6 +90,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var focus: AudioFocusRequest? = null
     private var tone: ToneGenerator? = null
     private var thinkId = 0
+    /** Stimme muss neu eingestellt werden (nur nach Änderungen – spart bei jeder Antwort Zeit). */
+    private var voiceDirty = true
+    /** Antwort, die kam, bevor die Sprachausgabe bereit war. */
+    private var pendingSay: Triple<String, Boolean, Boolean>? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -118,6 +122,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 70) } catch (_: Exception) { null }
         MessageStore.listener = { c -> main.post { announce(c) } }
         setStatus("Bereit – tippe auf den Kern oder sag „Jarvis“")
+        // Verbindung zur KI und App-Liste schon vorbereiten, damit der erste Befehl schnell geht
+        Thread { brain.warmUp() }.start()
         exec.execute {
             val dir = ModelFiles.dir(this)
             if (dir != null) {
@@ -133,7 +139,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         when (intent?.action) {
             ACTION_STOP -> stopSelf()
             ACTION_TALK -> main.post { talkNow() }
-            ACTION_SETTINGS -> main.post { applyVoice() }
+            ACTION_SETTINGS -> main.post { voiceDirty = true; applyVoice() }
             ACTION_TEXT -> intent.getStringExtra(EXTRA_TEXT)?.let { t ->
                 main.post {
                     interrupt()
@@ -177,13 +183,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun talkNow() {
         interrupt()
         beep()
-        main.postDelayed({ startCommand(0) }, 450)
+        main.postDelayed({ startCommand(0) }, 250)
     }
 
     /** Stoppt Sprechen, Zuhören und Weckwort – ohne den Dienst zu beenden. */
     private fun interrupt() {
         main.removeCallbacksAndMessages(null)
         thinkId++
+        pendingSay = null
         stopVosk()
         if (::tts.isInitialized) { try { tts.stop() } catch (_: Exception) {} }
         sr?.let { finish(it) }
@@ -205,7 +212,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         when (state) {
             S.WAKE -> if (text.contains("jarvis")) {
                 stopVosk(); beep()
-                main.postDelayed({ startCommand(0) }, 450)
+                main.postDelayed({ startCommand(0) }, 250)
             }
             S.SPEAK -> {
                 if (text.contains("stop")) {
@@ -302,7 +309,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 if (sr !== s || state != S.COMMAND || softStopped) return
                 val now = SystemClock.elapsedRealtime()
                 when {
-                    loudSeen && now - lastLoud > 1_400 -> softStop("Stille nach dem Sprechen")
+                    loudSeen && now - lastLoud > 1_000 -> softStop("Stille nach dem Sprechen")
                     !loudSeen && now - readyAt > 6_000 -> softStop("keine Sprache gehört")
                     now - readyAt > 12_000 -> softStop("Höchstdauer erreicht")
                 }
@@ -372,11 +379,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_200L)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_000L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
         try {
             s.startListening(i)
-            main.postDelayed(silenceCheck, 400)
+            main.postDelayed(silenceCheck, 300)
             main.postDelayed(watchdog, 16_000)
         } catch (e: Exception) {
             Log.e(TAG, "startListening", e)
@@ -439,13 +446,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         setStatus("Jarvis: $text")
         val id = if (quitAfter) "quit" else if (listenAfter) "ask" else "done"
         if (!ttsReady) {
-            main.postDelayed({ afterSpeak(id) }, 800)
+            // Sprachausgabe startet noch: Antwort merken und sprechen, sobald sie bereit ist
+            pendingSay = Triple(text, listenAfter, quitAfter)
+            main.postDelayed({ if (pendingSay?.first == text && !ttsReady) { pendingSay = null; afterSpeak(id) } }, 4_000)
             return
         }
-        applyVoice()
+        speakNow(text, id, quitAfter)
+    }
+
+    private fun speakNow(text: String, id: String, quitAfter: Boolean) {
+        if (voiceDirty) applyVoice()
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
         // Während Jarvis spricht: „Stop“ oder „Jarvis“ unterbricht (nur mit Weckwort-Modell möglich).
-        if (!quitAfter) main.postDelayed({ if (state == S.SPEAK) startVosk("[\"stop\", \"jarvis\", \"[unk]\"]") }, 400)
+        if (!quitAfter) main.postDelayed({ if (state == S.SPEAK) startVosk("[\"stop\", \"jarvis\", \"[unk]\"]") }, 250)
     }
 
     /** Übernimmt Sprache, Stimme, Tempo und Tonhöhe aus den Einstellungen. */
@@ -458,6 +471,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             if (wanted.isNotBlank()) tts.voices?.firstOrNull { it.name == wanted }?.let { tts.voice = it }
             tts.setSpeechRate(Prefs.rate(this))
             tts.setPitch(Prefs.pitch(this))
+            voiceDirty = false
             Log.i(TAG, "applyVoice: lang=${Prefs.lang(this)} voice=${tts.voice?.name} rate=${Prefs.rate(this)} pitch=${Prefs.pitch(this)}")
         } catch (e: Exception) { Log.e(TAG, "applyVoice", e) }
     }
@@ -478,6 +492,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         })
         ttsReady = true
         applyVoice()
+        pendingSay?.let { (t, listen, q) ->
+            pendingSay = null
+            if (running && state == S.SPEAK) speakNow(t, if (q) "quit" else if (listen) "ask" else "done", q)
+        }
     }
 
     private fun afterSpeak(id: String?) {
@@ -485,7 +503,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         stopVosk()
         when (id) {
             "quit" -> stopSelf()
-            "ask" -> { beep(); main.postDelayed({ startCommand(0) }, 450) }
+            "ask" -> { beep(); main.postDelayed({ startCommand(0) }, 250) }
             else -> startWake()
         }
     }
