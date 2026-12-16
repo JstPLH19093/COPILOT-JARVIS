@@ -51,6 +51,16 @@ cmd "Lies meine Nachrichten"; sleep 8
 cmd "Antworte Linn, bin gleich da"; sleep 6
 cmd "ja"; sleep 6
 
+mark "Nachricht diktieren"
+cmd "Nachricht schreiben"; sleep 5
+cmd "Linn"; sleep 5
+cmd "bin unterwegs"; sleep 5
+cmd "ja"; sleep 6
+
+mark "Systembereich oeffnen"
+cmd "Öffne Bluetooth"; sleep 5
+open_app; sleep 3
+
 mark "Stimme und Sprache"
 cmd "__settings lang=en-US;rate=1.5;pitch=0.8"; sleep 3
 cmd "Wie spät ist es"; sleep 8
@@ -116,6 +126,11 @@ check "Nachricht vorgelesen" "jarvis: Lynn ❤️ schreibt: Kommst du heute"
 check "Ähnlicher Name gefunden (Linn = Lynn)" "jarvis: Ich schicke an Lynn ❤️: bin gleich da. Senden"
 check "Antwort wirklich gesendet" "test-reply: bin gleich da"
 check "Senden bestätigt" "jarvis: Gesendet an Lynn ❤️"
+check "Diktieren fragt nach Empfänger" "jarvis: An wen\?"
+check "Diktieren findet Empfänger (Linn = Lynn)" "jarvis: Was soll ich Lynn ❤️ schreiben\?"
+check "Diktierter Text vorbereitet" "jarvis: Ich schicke an Lynn ❤️: bin unterwegs. Senden\?"
+check "Diktierte Nachricht gesendet" "test-reply: bin unterwegs"
+check "Systembereich direkt geöffnet" "jarvis: (Bluetooth|Einstellungen) geöffnet"
 check "Stopp beendet Jarvis" "quit: Jarvis wird beendet"
 check "Dienst wirklich beendet" "Dienst beendet"
 check_talk_returns
