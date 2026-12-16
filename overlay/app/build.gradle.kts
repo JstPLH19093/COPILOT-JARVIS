@@ -69,8 +69,8 @@ val fetchFonts by tasks.registering {
             weights.forEach { w ->
                 val out = File(dir, "$f-latin-$w-normal.woff2")
                 if (!out.exists()) try {
-                    java.net.URL("https://cdn.jsdelivr.net/npm/@fontsource/$f@5.0.8/files/$f-latin-$w-normal.woff2")
-                        .openStream().use { i -> out.outputStream().use { o -> i.copyTo(o) } }
+                    uri("https://cdn.jsdelivr.net/npm/@fontsource/$f@5.0.8/files/$f-latin-$w-normal.woff2").toURL()
+                        .openStream().use { input -> out.outputStream().use { output -> input.copyTo(output) } }
                 } catch (e: Exception) {
                     logger.warn("Schrift $f $w nicht geladen: ${e.message}")
                 }
