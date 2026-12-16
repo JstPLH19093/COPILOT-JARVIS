@@ -4,8 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Jarvis</title>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:Orbitron;font-weight:500;src:url(fonts/orbitron-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Orbitron;font-weight:700;src:url(fonts/orbitron-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Rajdhani;font-weight:500;src:url(fonts/rajdhani-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Rajdhani;font-weight:600;src:url(fonts/rajdhani-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Rajdhani;font-weight:700;src:url(fonts/rajdhani-latin-700-normal.woff2) format("woff2")}
 :root{--bg:#050b14;--panel:rgba(10,28,44,.78);--line:rgba(0,229,255,.38);--cy:#19e3ff;--cy2:#7ff3ff;--ink:#eaf9ff;--mute:#7fa3b5;--hot:#ff4d6d;--ok:#2cf5a6}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -32,19 +36,31 @@ h2{font:600 20px Rajdhani,sans-serif;color:#fff;text-align:center;margin-bottom:
 .mode{font:700 18px Orbitron,sans-serif;color:var(--cy2);margin-top:4px}
 /* Orb */
 .orbbox{display:flex;flex-direction:column;align-items:center;padding:6px 0 2px}
-.orb{position:relative;width:min(70vw,260px);aspect-ratio:1;border:0;background:none;border-radius:50%}
+.orb{position:relative;width:min(48vw,190px);aspect-ratio:1;border:0;background:none;border-radius:50%}
 .orb svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.spin{transform-origin:100px 100px;animation:spin 18s linear infinite}
-.spin2{transform-origin:100px 100px;animation:spin 9s linear infinite reverse}
+/* Ringe drehen sich als eigene Ebene (flüssig, ohne Neuzeichnen) und nur, wenn Jarvis aktiv ist */
+.orb .r1,.orb .r2{will-change:transform;animation:spin 18s linear infinite paused}
+.orb .r2{animation:spin 9s linear infinite reverse paused}
+.phase-listen .orb .r1,.phase-listen .orb .r2,.phase-think .orb .r1,.phase-think .orb .r2,.phase-speak .orb .r1,.phase-speak .orb .r2{animation-play-state:running}
+.phase-think .orb .r1{animation-duration:2.5s}
 @keyframes spin{to{transform:rotate(360deg)}}
-.core{transition:r .3s}
-.phase-listen .core{animation:pulse .8s ease-in-out infinite}
-.phase-think .spin{animation-duration:2.5s}
+.phase-listen .orb .c{animation:pulse .8s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.55}}
-.wave{display:flex;align-items:center;justify-content:center;gap:3px;height:54px;width:100%;margin-top:4px}
-.wave i{display:block;width:3px;border-radius:2px;background:var(--cy);box-shadow:0 0 6px var(--cy);height:6px;transition:height .12s}
-.hands{font:700 22px Orbitron,sans-serif;letter-spacing:.06em;color:var(--cy);text-shadow:0 0 14px rgba(25,227,255,.7);margin-top:6px;text-align:center}
-.status{color:var(--ink);text-align:center;min-height:2.6em;margin-top:6px;font-size:17px}
+.wave{display:flex;align-items:center;justify-content:center;gap:4px;height:34px;width:100%;margin-top:2px}
+.wave i{display:block;width:4px;height:30px;border-radius:2px;background:var(--cy);box-shadow:0 0 6px var(--cy);transform:scaleY(.1);transition:transform .12s;will-change:transform}
+.status{color:var(--ink);text-align:center;min-height:2.6em;margin-top:4px;font-size:17px}
+.big2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.big2 .btn{margin:0;min-height:64px;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px}
+.big2 svg{width:22px;height:22px;flex:none}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.q{min-height:68px;border-radius:12px;border:1px solid rgba(0,229,255,.25);background:rgba(0,40,60,.4);color:var(--ink);font:600 13px Rajdhani,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.q svg{width:24px;height:24px;color:var(--cy)}
+.q:active,.btn:active,.cmd:active{transform:scale(.97)}
+.strip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.strip .tile{padding:8px 10px;text-align:center}
+.strip .big{font-size:24px}
+details.panel summary{list-style:none;font:600 13px Orbitron,sans-serif;letter-spacing:.1em;color:var(--cy);text-align:center}
+details.panel summary::-webkit-details-marker{display:none}
 .cmds{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:6px}
 .cmd{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 10px;border:1px solid rgba(0,229,255,.18);border-radius:10px;background:rgba(0,40,60,.35);color:var(--ink);font:600 15px Rajdhani,sans-serif;text-align:left}
 .cmd b{color:var(--cy);font-size:20px}
@@ -117,44 +133,44 @@ nav button.on::before{content:"";position:absolute;top:0;left:25%;right:25%;heig
     <!-- COCKPIT -->
     <section class="view on" id="v-home">
       <div class="panel">
-        <h2>Voice as core interaction</h2>
         <div class="orbbox" id="orbbox">
           <button class="orb" id="orb" aria-label="Sprechen">
-            <svg viewBox="0 0 200 200">
-              <defs>
-                <radialGradient id="g1" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#bff8ff" stop-opacity=".95"/><stop offset=".35" stop-color="#19e3ff" stop-opacity=".55"/><stop offset="1" stop-color="#0a3a5a" stop-opacity="0"/></radialGradient>
-                <filter id="gl"><feGaussianBlur stdDeviation="2.2"/></filter>
-              </defs>
-              <ellipse cx="100" cy="178" rx="62" ry="10" fill="none" stroke="#19e3ff" stroke-opacity=".5"/>
-              <ellipse cx="100" cy="178" rx="44" ry="6" fill="#19e3ff" fill-opacity=".25" filter="url(#gl)"/>
-              <g class="spin"><circle cx="100" cy="95" r="80" fill="none" stroke="#19e3ff" stroke-opacity=".35" stroke-dasharray="2 6"/><g id="dots"></g></g>
-              <g class="spin2"><circle cx="100" cy="95" r="66" fill="none" stroke="#19e3ff" stroke-opacity=".5" stroke-dasharray="40 14 4 14"/></g>
-              <circle class="core" cx="100" cy="95" r="54" fill="url(#g1)"/>
-              <circle cx="100" cy="95" r="54" fill="none" stroke="#7ff3ff" stroke-opacity=".7"/>
-              <g transform="translate(100 95)" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round">
+            <svg class="r1" viewBox="0 0 200 200"><circle cx="100" cy="100" r="92" fill="none" stroke="#19e3ff" stroke-opacity=".35" stroke-dasharray="2 6"/><g id="dots"></g></svg>
+            <svg class="r2" viewBox="0 0 200 200"><circle cx="100" cy="100" r="76" fill="none" stroke="#19e3ff" stroke-opacity=".5" stroke-dasharray="40 14 4 14"/></svg>
+            <svg class="c" viewBox="0 0 200 200">
+              <defs><radialGradient id="g1" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#bff8ff" stop-opacity=".95"/><stop offset=".35" stop-color="#19e3ff" stop-opacity=".55"/><stop offset="1" stop-color="#0a3a5a" stop-opacity="0"/></radialGradient></defs>
+              <circle cx="100" cy="100" r="60" fill="url(#g1)"/>
+              <circle cx="100" cy="100" r="60" fill="none" stroke="#7ff3ff" stroke-opacity=".7"/>
+              <g transform="translate(100 100)" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round">
                 <rect x="-9" y="-26" width="18" height="34" rx="9" fill="rgba(255,255,255,.15)"/>
                 <path d="M-18 0a18 18 0 0 0 36 0M0 18v10"/>
               </g>
             </svg>
           </button>
           <div class="wave" id="wave"></div>
-          <div class="hands">HANDS-FREE CONTROL</div>
           <div class="status" id="status">Tippe auf den Kern oder sag „Jarvis“.</div>
         </div>
-        <button class="btn" id="toggle">JARVIS STARTEN</button>
-      </div>
-
-      <div class="tiles">
-        <div class="tile"><div class="lbl">Neue Nachrichten</div><div class="big" id="tMsgs">0</div></div>
-        <div class="tile"><div class="lbl">Befehle heute</div><div class="big" id="tCmds">0</div></div>
-        <div class="tile"><div class="lbl">Termine heute</div><div class="big" id="tCal">0</div></div>
-        <div class="tile"><div class="lbl">KI-Modus</div><div class="mode" id="tMode">Offline</div></div>
+        <div class="big2">
+          <button class="btn" id="talkBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>SPRECHEN</button>
+          <button class="btn" id="dictBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>NACHRICHT</button>
+        </div>
+        <button class="btn small" id="toggle">JARVIS STARTEN</button>
       </div>
 
       <div class="panel">
-        <div class="cmds-title">VOICE COMMANDS</div>
-        <div class="cmds" id="cmds"></div>
+        <div class="quick" id="quick"></div>
       </div>
+
+      <div class="strip">
+        <div class="tile"><div class="lbl">Chats</div><div class="big" id="tMsgs">0</div></div>
+        <div class="tile"><div class="lbl">Termine</div><div class="big" id="tCal">0</div></div>
+        <div class="tile"><div class="lbl">KI</div><div class="mode" id="tMode">Offline</div></div>
+      </div>
+
+      <details class="panel">
+        <summary>SPRACHBEFEHLE ▾</summary>
+        <div class="cmds" id="cmds"></div>
+      </details>
     </section>
 
     <!-- CHAT -->
@@ -165,7 +181,7 @@ nav button.on::before{content:"";position:absolute;top:0;left:25%;right:25%;heig
     <!-- INBOX -->
     <section class="view" id="v-inbox">
       <div class="panel"><h2>Nachrichten</h2><div id="inbox"></div>
-        <p class="hint">Tippe auf einen Chat, damit Jarvis ihn vorliest. Antworten per Stimme: „Antworte Lynn: …“</p></div>
+        <p class="hint">Tippe auf einen Chat, damit Jarvis ihn vorliest. Antworten per Stimme: „Antworte Lynn: …“. Neue Nachricht: „Nachricht schreiben“ – geht auch an Kontakte ohne offenen Chat (per SMS).</p></div>
     </section>
 
     <!-- KALENDER -->
@@ -225,31 +241,53 @@ nav button.on::before{content:"";position:absolute;top:0;left:25%;right:25%;heig
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const J = window.Jarvis || {state:()=>JSON.stringify({running:false,status:'Vorschau',phase:'wake',mode:'offline',commands:3,checks:{},settings:{},log:[{who:'du',text:'Was hat Lynn geschrieben?',time:Date.now()},{who:'jarvis',text:'Lynn schreibt: Bist du bald da? Willst du antworten?',time:Date.now()}],chats:[{app:'WhatsApp',title:'Lynn',last:'Bist du bald da?',min:2,count:1}],calendar:[]}),toggle(){},talk(){},send(){},save(){},open(){},downloadModel(){}};
+const J = window.Jarvis || {state:()=>JSON.stringify({running:false,status:'Vorschau',phase:'wake',mode:'offline',commands:3,checks:{},settings:{},log:[{who:'du',text:'Was hat Lynn geschrieben?',time:Date.now()},{who:'jarvis',text:'Lynn schreibt: Bist du bald da? Willst du antworten?',time:Date.now()}],chats:[{app:'WhatsApp',title:'Lynn',last:'Bist du bald da?',min:2,count:1}],calendar:[]}),toggle(){},talk(){},send(){},launch(){},save(){},open(){},downloadModel(){}};
 let S = {}, view = 'home', settingsLoaded = false;
 
 /* Orb-Partikel und Wellenbalken */
 $('#dots').innerHTML = Array.from({length:42}, (_, i) => {
-  const a = i * 2.4, r = 60 + (i % 5) * 4.5;
-  return `<circle cx="${(100 + Math.cos(a) * r).toFixed(1)}" cy="${(95 + Math.sin(a) * r * .9).toFixed(1)}" r="${i % 7 ? 1.3 : 2.4}" fill="${i % 9 ? '#7ff3ff' : '#ff4d6d'}" opacity="${(.4 + (i % 3) * .2).toFixed(2)}"/>`;
+  const a = i * 2.4, r = 70 + (i % 5) * 4.5;
+  return `<circle cx="${(100 + Math.cos(a) * r).toFixed(1)}" cy="${(100 + Math.sin(a) * r).toFixed(1)}" r="${i % 7 ? 1.3 : 2.4}" fill="${i % 9 ? '#7ff3ff' : '#ff4d6d'}" opacity="${(.4 + (i % 3) * .2).toFixed(2)}"/>`;
 }).join('');
-const N = 46;
+const N = 24;
 $('#wave').innerHTML = '<i></i>'.repeat(N);
 const bars = [...document.querySelectorAll('#wave i')];
-let t = 0;
+let t = 0, idle = false;
 setInterval(() => {
-  t += .35;
   const p = S.phase || 'off';
-  const amp = p === 'listen' ? 1 : p === 'speak' ? .8 : p === 'think' ? .45 : p === 'wake' ? .18 : .06;
+  const active = view === 'home' && !document.hidden && (p === 'listen' || p === 'speak' || p === 'think');
+  if (!active) { if (!idle) { bars.forEach(b => b.style.transform = 'scaleY(.1)'); idle = true; } return; }
+  idle = false; t += .35;
+  const amp = p === 'listen' ? 1 : p === 'speak' ? .8 : .45;
   bars.forEach((b, i) => {
     const d = Math.abs(i - N / 2) / (N / 2);
-    const h = 4 + amp * 48 * (1 - d * .85) * (.45 + .55 * Math.abs(Math.sin(t + i * .7) * Math.cos(t * .6 + i * .31)));
-    b.style.height = h.toFixed(1) + 'px';
+    const k = .1 + amp * .9 * (1 - d * .8) * (.4 + .6 * Math.abs(Math.sin(t + i * .7) * Math.cos(t * .6 + i * .31)));
+    b.style.transform = 'scaleY(' + k.toFixed(2) + ')';
   });
-}, 90);
+}, 110);
 
 /* Sprachbefehle */
-const CMDS = [['Nachrichten vorlesen','Lies meine neuen Nachrichten vor'],['Navigiere nach Hause','Navigiere nach Hause'],['Musik abspielen','Spiel meine Lieblingsmusik'],['Termine heute','Was steht heute im Kalender?'],['Timer 10 Min','Stell einen Timer auf 10 Minuten'],['Wie spät ist es?','Wie spät ist es?'],['Stopp','Stopp']];
+const CMDS = [['Nachrichten vorlesen','Lies meine neuen Nachrichten vor'],['Nachricht schreiben','Nachricht schreiben'],['Navigiere nach Hause','Navigiere nach Hause'],['Musik abspielen','Spiel meine Lieblingsmusik'],['Termine heute','Was steht heute im Kalender?'],['Timer 10 Min','Stell einen Timer auf 10 Minuten'],['Wie spät ist es?','Wie spät ist es?'],['Stopp','Stopp']];
+const IC = {
+  home:'<path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/>',
+  music:'<circle cx="7" cy="17" r="3"/><circle cx="17" cy="15" r="3"/><path d="M10 17V5l10-2v12"/>',
+  chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+  map:'<path d="M9 4l6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/>',
+  phone:'<path d="M5 3h4l2 5-3 2a11 11 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
+  bt:'<path d="M7 7l10 10-5 4V3l5 4L7 17"/>',
+  wifi:'<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>',
+  set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'
+};
+const QUICK = [['Heim','home','say','Navigiere nach Hause'],['Spotify','music','app','Spotify'],['WhatsApp','chat','app','WhatsApp'],['Maps','map','app','Maps'],
+               ['Telefon','phone','app','Telefon'],['Bluetooth','bt','app','Bluetooth'],['WLAN','wifi','app','WLAN'],['System','set','app','Einstellungen']];
+$('#quick').innerHTML = QUICK.map((q, i) => `<button class="q" data-i="${i}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[q[1]]}</svg>${esc(q[0])}</button>`).join('');
+$('#quick').addEventListener('click', e => {
+  const b = e.target.closest('.q'); if (!b) return;
+  const q = QUICK[b.dataset.i];
+  if (q[2] === 'app' && J.launch) J.launch(q[3]); else J.send(q[3]);
+});
+$('#talkBtn').addEventListener('click', () => J.talk());
+$('#dictBtn').addEventListener('click', () => J.send('Nachricht schreiben'));
 $('#cmds').innerHTML = CMDS.map((c, i) => `<button class="cmd" data-i="${i}">${esc(c[0])} <b>›</b></button>`).join('');
 $('#cmds').addEventListener('click', e => { const b = e.target.closest('.cmd'); if (b) J.send(CMDS[b.dataset.i][1]); });
 
@@ -265,7 +303,7 @@ $('#nav').addEventListener('click', e => {
 
 $('#orb').addEventListener('click', () => J.talk());
 $('#micBtn').addEventListener('click', () => J.talk());
-$('#toggle').addEventListener('click', () => { J.toggle(); setTimeout(refresh, 800); });
+$('#toggle').addEventListener('click', () => { J.toggle(); setTimeout(refresh, 500); });
 const sendQ = () => { const v = $('#q').value.trim(); if (v) { J.send(v); $('#q').value = ''; } };
 $('#sendBtn').addEventListener('click', sendQ);
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') sendQ(); });
@@ -309,11 +347,11 @@ function render(force) {
   if (!S.checks) return;
   const modeName = {gemini:'Gemini', claude:'Claude', offline:'Offline'}[S.mode] || 'Offline';
   $('#modeChip').textContent = modeName; $('#tMode').textContent = modeName;
-  $('#orbbox').className = 'orbbox phase-' + S.phase;
+  const oc = 'orbbox phase-' + S.phase; if ($('#orbbox').className !== oc) $('#orbbox').className = oc;
   $('#status').textContent = S.running ? S.status : 'Jarvis ist aus. Tippe auf den Kern, um zu sprechen.';
   const t = $('#toggle'); t.textContent = S.running ? 'JARVIS BEENDEN' : 'JARVIS STARTEN'; t.classList.toggle('stop', S.running);
   const unread = S.chats.filter(c => c.min < 60).length;
-  $('#tMsgs').textContent = unread; $('#tCmds').textContent = S.commands;
+  $('#tMsgs').textContent = unread;
   const today = new Date().toDateString();
   $('#tCal').textContent = S.calendar.filter(e => new Date(e.time).toDateString() === today).length;
   const bd = $('#badge'); bd.textContent = unread; bd.style.display = unread ? 'grid' : 'none';
@@ -351,7 +389,7 @@ function renderCal() {
 function renderSetup() {
   const c = S.checks;
   const rows = [
-    ['mic', 'Mikrofon, Kontakte, Kalender', 'perms', c.mic && c.contacts && c.calendar],
+    ['mic', 'Mikrofon, Kontakte, SMS, Kalender', 'perms', c.mic && c.contacts && c.calendar && c.sms !== false],
     ['notif', 'Nachrichten lesen & antworten', 'notif', c.notif],
     ['overlay', 'Apps im Hintergrund öffnen', 'overlay', c.overlay],
     ['battery', 'Akku-Optimierung aus', 'battery', c.battery],
@@ -373,7 +411,14 @@ function renderSetup() {
 
 window.refresh = () => { try { S = JSON.parse(J.state()); } catch (e) {} render(false); };
 refresh(); render(true);
-setInterval(refresh, 1000);
+// Häufig abfragen, wenn Jarvis gerade zuhört/spricht – sonst seltener (spart Akku und Rechenzeit)
+let lastPoll = 0;
+setInterval(() => {
+  if (document.hidden) return;
+  const busy = S.phase === 'listen' || S.phase === 'think' || S.phase === 'speak';
+  const now = Date.now();
+  if (busy || now - lastPoll > 1500) { lastPoll = now; refresh(); }
+}, 400);
 }
 </script>
 </body>
