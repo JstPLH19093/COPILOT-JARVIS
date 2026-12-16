@@ -29,6 +29,13 @@ import java.util.Locale
 /** Zeigt die Holo-Oberfläche (assets/ui/index.html) im Vollbild und verbindet sie mit dem Dienst. */
 class MainActivity : Activity() {
 
+    companion object {
+        /** Schnellaktion aus Kachel oder App-Kürzel: "talk" oder "dictate". */
+        const val EXTRA_QUICK = "quick"
+        @Volatile private var calCache: JSONArray = JSONArray()
+        @Volatile private var calAt = 0L
+    }
+
     private lateinit var web: WebView
     @Volatile private var downloading = false
     @Volatile private var downloadText = ""
@@ -56,12 +63,45 @@ class MainActivity : Activity() {
         web.loadUrl("file:///android_asset/ui/index.html")
         tts = TextToSpeech(this) { ok -> ttsReady = ok == TextToSpeech.SUCCESS }
         fullscreen()
+        handleQuick(intent)
         handleTestIntent(intent)
+        setupShortcuts()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleQuick(intent)
         handleTestIntent(intent)
+    }
+
+    /** Kachel / langes Drücken aufs App-Symbol: sofort sprechen oder Nachricht diktieren. */
+    private fun handleQuick(i: Intent?) {
+        if (i == null) return
+        val q = i.getStringExtra(EXTRA_QUICK) ?: return
+        i.removeExtra(EXTRA_QUICK)
+        if (!has(Manifest.permission.RECORD_AUDIO)) { askPermissions(); return }
+        when (q) {
+            "talk" -> startJarvis(svc().setAction(JarvisService.ACTION_TALK))
+            "dictate" -> startJarvis(svc().setAction(JarvisService.ACTION_TEXT).putExtra(JarvisService.EXTRA_TEXT, "Nachricht schreiben"))
+        }
+    }
+
+    /** Startet den Dienst direkt mit dem Befehl – ohne feste Wartezeit. */
+    private fun startJarvis(i: Intent) {
+        if (JarvisService.running) startService(i) else startForegroundService(i)
+    }
+
+    /** App-Kürzel beim langen Drücken auf das Jarvis-Symbol. */
+    private fun setupShortcuts() {
+        try {
+            val sm = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
+            fun sc(id: String, label: String, q: String) = android.content.pm.ShortcutInfo.Builder(this, id)
+                .setShortLabel(label)
+                .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_mic))
+                .setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(EXTRA_QUICK, q))
+                .build()
+            sm.dynamicShortcuts = listOf(sc("talk", "Sprechen", "talk"), sc("dictate", "Nachricht diktieren", "dictate"))
+        } catch (e: Exception) { Log.e(JarvisService.TAG, "shortcuts", e) }
     }
 
     /** Nur in Test-Builds: Befehle über adb schicken (automatischer Emulator-Test). */
@@ -178,6 +218,7 @@ class MainActivity : Activity() {
             Manifest.permission.RECORD_AUDIO,
             Manifest.permission.READ_CONTACTS,
             Manifest.permission.CALL_PHONE,
+            Manifest.permission.SEND_SMS,
             Manifest.permission.READ_CALENDAR,
         )
         if (Build.VERSION.SDK_INT >= 33) list.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -197,6 +238,7 @@ class MainActivity : Activity() {
             val checks = JSONObject()
                 .put("mic", has(Manifest.permission.RECORD_AUDIO))
                 .put("contacts", has(Manifest.permission.READ_CONTACTS) && has(Manifest.permission.CALL_PHONE))
+                .put("sms", has(Manifest.permission.SEND_SMS))
                 .put("calendar", has(Manifest.permission.READ_CALENDAR))
                 .put("notif", NotificationManagerCompat.getEnabledListenerPackages(c).contains(packageName))
                 .put("overlay", Settings.canDrawOverlays(c))
@@ -215,8 +257,13 @@ class MainActivity : Activity() {
                     .put("last", it.lines.lastOrNull() ?: "").put("min", (now - it.time) / 60000)
                     .put("count", it.lines.count { l -> !l.startsWith("Ich: ") }))
             }
-            val cal = JSONArray()
-            try { Actions(c).calendarItems(7).forEach { cal.put(JSONObject().put("time", it.first).put("text", it.second)) } } catch (_: Exception) {}
+            // Kalender nur jede Minute neu lesen statt jede Sekunde – entlastet die Oberfläche
+            if (now - calAt > 60_000) {
+                val cal = JSONArray()
+                try { Actions(c).calendarItems(7).forEach { cal.put(JSONObject().put("time", it.first).put("text", it.second)) } } catch (_: Exception) {}
+                calCache = cal; calAt = now
+            }
+            val cal = calCache
             return JSONObject()
                 .put("running", JarvisService.running)
                 .put("status", JarvisService.status)
@@ -283,23 +330,24 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun talk() = runOnUiThread {
             if (!has(Manifest.permission.RECORD_AUDIO)) { toast("Bitte zuerst das Mikrofon erlauben"); askPermissions(); return@runOnUiThread }
-            if (!JarvisService.running) {
-                startForegroundService(svc())
-                web.postDelayed({ startService(svc().setAction(JarvisService.ACTION_TALK)) }, 1200)
-            } else {
-                startService(svc().setAction(JarvisService.ACTION_TALK))
-            }
+            startJarvis(svc().setAction(JarvisService.ACTION_TALK))
         }
 
         @JavascriptInterface
         fun send(text: String) = runOnUiThread {
             if (text.isBlank()) return@runOnUiThread
             val i = svc().setAction(JarvisService.ACTION_TEXT).putExtra(JarvisService.EXTRA_TEXT, text)
-            if (!JarvisService.running) {
-                if (!has(Manifest.permission.RECORD_AUDIO)) { toast("Bitte zuerst das Mikrofon erlauben"); askPermissions(); return@runOnUiThread }
-                startForegroundService(svc())
-                web.postDelayed({ startService(i) }, 1200)
-            } else startService(i)
+            if (!JarvisService.running && !has(Manifest.permission.RECORD_AUDIO)) { toast("Bitte zuerst das Mikrofon erlauben"); askPermissions(); return@runOnUiThread }
+            startJarvis(i)
+        }
+
+        /** Schnellstart-Knöpfe: App oder Systembereich direkt öffnen, ohne Sprachausgabe. */
+        @JavascriptInterface
+        fun launch(name: String) {
+            Thread {
+                val r = Actions(this@MainActivity).run("open_app", JSONObject().put("name", name))
+                if (!r.contains("geöffnet")) toast(r)
+            }.start()
         }
 
         @JavascriptInterface
