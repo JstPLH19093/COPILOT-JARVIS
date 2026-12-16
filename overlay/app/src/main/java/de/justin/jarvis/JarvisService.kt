@@ -330,7 +330,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
                 if (softStopped) {
                     main.removeCallbacks(watchdog)
-                    main.postDelayed(watchdog, 2_000)
+                    main.postDelayed(watchdog, 3_000)
                 } else main.postDelayed(this, 200)
             }
         }

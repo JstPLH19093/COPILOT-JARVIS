@@ -146,6 +146,7 @@ fi
 if awk '
   function sec(t){ split(t,a,":"); return a[1]*3600+a[2]*60+a[3] }
   /sprich jetzt/{ s=sec($2); w=1; next }
+  /test-cmd:/{ w=0 }
   w && /status: (Hört auf|Nichts|Bereit)/{ d=sec($2)-s; if(d>max) max=d; n++; w=0 }
   END{ printf("Zuhören bis wieder bereit: max %.1f s (%d Mal)\n", max, n) > "/dev/stderr"; exit !(n>=2 && max<=10) }
 ' "$OUT/jarvis-log.txt" 2>> "$OUT/result.txt"; then
