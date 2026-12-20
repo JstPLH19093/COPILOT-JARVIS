@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     @Volatile private var downloading = false
     @Volatile private var downloadText = ""
+    @Volatile private var homeReply = ""
+    @Volatile private var homeBusy = false
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
 
@@ -373,6 +375,45 @@ class MainActivity : Activity() {
                     "ttsdata" -> startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
                 }
             } catch (e: Exception) { toast("Konnte die Einstellung nicht öffnen") }
+        }
+
+        // ---------- Zuhause (Licht & Fernseher) ----------
+        @JavascriptInterface
+        fun home(): String = Home.state(this@MainActivity).put("reply", homeReply).put("busy", homeBusy).toString()
+
+        private fun homeRun(block: () -> String) {
+            homeBusy = true
+            Thread {
+                homeReply = try { block() } catch (e: Exception) { e.message ?: "Fehler" }
+                homeBusy = false
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun homeLight(json: String) = homeRun { Home.lightAction(this@MainActivity, JSONObject(json)) }
+
+        @JavascriptInterface
+        fun homeTv(json: String) = homeRun { Home.tvAction(this@MainActivity, JSONObject(json)) }
+
+        @JavascriptInterface
+        fun homeScene(name: String) = homeRun { Home.scene(this@MainActivity, name) }
+
+        @JavascriptInterface
+        fun homeDiscover() = homeRun {
+            val n = Home.discover(this@MainActivity)
+            if (n > 0) "$n Lampe(n) gefunden." else "Keine Lampen gefunden. Gleiches WLAN? In der WiZ-App „Lokale Kommunikation“ an?"
+        }
+
+        @JavascriptInterface
+        fun homeSave(json: String) {
+            try { Home.saveSettings(this@MainActivity, JSONObject(json)); toast("Gespeichert") } catch (e: Exception) { toast("Fehler beim Speichern") }
+        }
+
+        @JavascriptInterface
+        fun homePair(ip: String) = homeRun {
+            Home.saveSettings(this@MainActivity, JSONObject().put("tvIp", ip.trim()))
+            val r = Home.tvAction(this@MainActivity, JSONObject().put("op", "key").put("key", "KEY_INFO"))
+            if (r == "Erledigt.") { Home.tvPower(this@MainActivity); "Fernseher verbunden ✓" } else r
         }
 
         @JavascriptInterface

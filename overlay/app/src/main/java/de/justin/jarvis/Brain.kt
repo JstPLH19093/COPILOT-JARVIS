@@ -73,6 +73,12 @@ class Brain(private val ctx: Context) {
         last = System.currentTimeMillis()
         val userText = pending?.let { "[$it]\n$text" } ?: text
         pending = null
+        // Licht, Fernseher, Szenen: immer lokal und sofort – auch ohne Internet.
+        // Nicht, während gerade eine Nachricht diktiert wird („Schreib Lynn: mach das Licht aus“).
+        if (!awaitText && !awaitWho && draft == null &&
+            !Regex("^(?:jarvis\\s+)?(?:antworte|antwort|schreib|schick|sende|sag)", RegexOption.IGNORE_CASE).containsMatchIn(text.trim())) {
+            try { Home.handle(ctx, text)?.let { return it } } catch (e: Exception) { Log.w(JarvisService.TAG, "home: ${e.message}") }
+        }
         if (mode == "offline") return offline(text)
 
         // Nachrichten schicken geht ohne Internet-Umweg: schnell und auch bei schlechtem Netz.
@@ -263,7 +269,7 @@ class Brain(private val ctx: Context) {
         m = Regex("(?:öffne|öffnen|starte die app|geh (?:in|auf) die)\\s+(?:die |das |den )?(.+?)(?:\\s+app)?$").find(s)
         if (m != null) return a("open_app", "name" to m.groupValues[1])
         if (Regex("uhr|wie spät").containsMatchIn(s)) return "Es ist " + SimpleDateFormat("HH:mm", Locale.GERMAN).format(Date()) + " Uhr."
-        return OFFLINE_HELP + " Nachricht schreiben. Antworte Lynn, bin gleich da. Navigiere nach Hause. Öffne WhatsApp. Für freie Sätze trag einen kostenlosen Gemini-Schlüssel ein."
+        return OFFLINE_HELP + " Nachricht schreiben. Antworte Lynn, bin gleich da. Navigiere nach Hause. Öffne WhatsApp. Licht an. Fernseher lauter. Für freie Sätze trag einen kostenlosen Gemini-Schlüssel ein."
     }
 
     /**
