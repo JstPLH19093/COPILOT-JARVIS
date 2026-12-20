@@ -1,0 +1,211 @@
+--------- beginning of main
+12-20 16:55:00.458  3076  3076 I JarvisTest: messages: Zugriff aktiv
+12-20 16:55:07.032  3076  3076 I JarvisTest: fullscreen: statusBar=false navBar=false
+12-20 16:55:09.755  3076  3076 I JarvisTest: test-cmd: __voices
+12-20 16:55:10.250  3076  3076 I JarvisTest: test-voices de-DE: [{"name":"de-DE-language","label":"de-DE-language"},{"name":"de-de-x-dea-local","label":"de-de-x-dea-local"},{"name":"de-de-x-deb-local","label":"de-de-x-deb-local"},{"name":"de-de-x-deg-local","label":"de-de-x-deg-local"},{"name":"de-de-x-nfh-local","label":"de-de-x-nfh-local"}]
+12-20 16:55:12.902  3076  3076 I JarvisTest: test-cmd: __model
+12-20 16:56:09.456  3076  4535 I JarvisTest: test-model: geladen
+12-20 16:56:10.398  6008  6008 I JarvisTest: === Start mit Weckwort ===
+12-20 16:56:10.464  3076  3076 I JarvisTest: test-cmd: start
+12-20 16:56:10.583  3076  3076 I JarvisTest: status: Bereit – tippe auf den Kern oder sag „Jarvis“
+12-20 16:56:11.439  3076  3076 I JarvisTest: applyVoice: lang=de-DE voice=de-DE-language rate=1.0 pitch=1.0
+12-20 16:56:12.472  3076  6020 I JarvisTest: Weckwort geladen
+12-20 16:56:12.510  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:56:13.402  6561  6561 I JarvisTest: === Sprechen direkt nach dem Start ===
+12-20 16:56:13.432  3076  3076 I JarvisTest: test-cmd: stop
+12-20 16:56:13.599  3076  3076 I JarvisTest: Dienst beendet
+12-20 16:56:17.456  3076  3076 I JarvisTest: test-cmd: start
+12-20 16:56:17.473  3076  3076 I JarvisTest: status: Bereit – tippe auf den Kern oder sag „Jarvis“
+12-20 16:56:17.937  3076  3076 I JarvisTest: applyVoice: lang=de-DE voice=de-DE-language rate=1.0 pitch=1.0
+12-20 16:56:18.113  3076  6616 I JarvisTest: Weckwort geladen
+12-20 16:56:18.117  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:56:18.479  3076  3076 I JarvisTest: test-cmd: talk
+12-20 16:56:18.806  3076  3076 I JarvisTest: status: Ich höre …
+12-20 16:56:18.881  3076  3076 I JarvisTest: status: Ich höre … sprich jetzt
+12-20 16:56:24.918  3076  3076 I JarvisTest: endpoint: keine Sprache gehört – Aufnahme beendet
+12-20 16:56:24.984  3076  3076 W JarvisTest: Spracherkennung Fehler 7 (Versuch 0)
+12-20 16:56:24.985  3076  3076 I JarvisTest: status: Nichts verstanden
+12-20 16:56:24.995  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:56:58.498  7300  7300 I JarvisTest: === Offline-Befehle ===
+12-20 16:56:58.516  3076  3076 I JarvisTest: test-cmd: Wie spät ist es
+12-20 16:56:58.629  3076  3076 I JarvisTest: du: Wie spät ist es
+12-20 16:56:58.630  3076  3076 I JarvisTest: status: „Wie spät ist es“ – denke nach …
+12-20 16:56:58.650  3076  3076 I JarvisTest: jarvis: Es ist 16:56 Uhr.
+12-20 16:56:58.650  3076  3076 I JarvisTest: status: Jarvis: Es ist 16:56 Uhr.
+12-20 16:57:01.751  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:57:05.539  3076  3076 I JarvisTest: test-cmd: Stell einen Timer auf 1 Minute
+12-20 16:57:05.588  3076  3076 I JarvisTest: du: Stell einen Timer auf 1 Minute
+12-20 16:57:05.589  3076  3076 I JarvisTest: status: „Stell einen Timer auf 1 Minute“ – denke nach …
+12-20 16:57:05.619  3076  3076 I JarvisTest: jarvis: Timer auf 1 Minute gestellt.
+12-20 16:57:05.620  3076  3076 I JarvisTest: status: Jarvis: Timer auf 1 Minute gestellt.
+12-20 16:57:06.600  3076  3076 I JarvisTest: fullscreen: statusBar=false navBar=false
+12-20 16:57:08.122  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:57:12.561  3076  3076 I JarvisTest: test-cmd: Antworte Lynn, bin gleich da, Herz-Emoji
+12-20 16:57:12.764  3076  3076 I JarvisTest: du: Antworte Lynn, bin gleich da, Herz-Emoji
+12-20 16:57:12.765  3076  3076 I JarvisTest: status: „Antworte Lynn, bin gleich da, Herz-Emoji“ – denke nach …
+12-20 16:57:12.777  3076  3076 I JarvisTest: jarvis: Ich schicke an Lynn: bin gleich da ❤️. Senden?
+12-20 16:57:12.777  3076  3076 I JarvisTest: status: Jarvis: Ich schicke an Lynn: bin gleich da ❤️. Senden?
+12-20 16:57:17.583  3076  3076 I JarvisTest: test-cmd: nein
+12-20 16:57:17.594  3076  3076 I JarvisTest: du: nein
+12-20 16:57:17.594  3076  3076 I JarvisTest: status: „nein“ – denke nach …
+12-20 16:57:17.597  3076  3076 I JarvisTest: jarvis: Okay, nicht gesendet.
+12-20 16:57:17.598  3076  3076 I JarvisTest: status: Jarvis: Okay, nicht gesendet.
+12-20 16:57:20.098  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:57:23.606  3076  3076 I JarvisTest: test-cmd: abbrechen
+12-20 16:57:23.729  3076  3076 I JarvisTest: du: abbrechen
+12-20 16:57:23.730  3076  3076 I JarvisTest: status: Abgebrochen
+12-20 16:57:23.735  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:57:27.628  3076  3076 I JarvisTest: test-cmd: Navigiere nach Hause
+12-20 16:57:27.768  3076  3076 I JarvisTest: du: Navigiere nach Hause
+12-20 16:57:27.769  3076  3076 I JarvisTest: status: „Navigiere nach Hause“ – denke nach …
+12-20 16:57:27.772  3076  3076 I JarvisTest: jarvis: Deine Adresse für Zuhause fehlt noch. Trag sie in der Jarvis-App unter Setup ein.
+12-20 16:57:27.772  3076  3076 I JarvisTest: status: Jarvis: Deine Adresse für Zuhause fehlt noch. Trag sie in der Jarvis-App unter Setup ein.
+12-20 16:57:33.873  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:57:34.659  7491  7491 I JarvisTest: === Nachrichten lesen und antworten ===
+12-20 16:57:34.685  3076  3076 I JarvisTest: test-cmd: __fakemsg
+12-20 16:57:34.689  3076  3076 I JarvisTest: test-fakemsg: gepostet
+12-20 16:57:34.894  3076  3076 I JarvisTest: messages: TestChat „Lynn ❤️“ (mit Antwort-Knopf)
+12-20 16:57:38.708  3076  3076 I JarvisTest: test-cmd: Lies meine Nachrichten
+12-20 16:57:38.912  3076  3076 I JarvisTest: du: Lies meine Nachrichten
+12-20 16:57:38.913  3076  3076 I JarvisTest: status: „Lies meine Nachrichten“ – denke nach …
+12-20 16:57:38.923  3076  6616 I JarvisTest: messages: TestChat „Lynn ❤️“ (mit Antwort-Knopf)
+12-20 16:57:38.925  3076  3076 I JarvisTest: jarvis: Lynn ❤️ schreibt: Kommst du heute? Willst du antworten?
+12-20 16:57:38.925  3076  3076 I JarvisTest: status: Jarvis: Lynn ❤️ schreibt: Kommst du heute? Willst du antworten?
+12-20 16:57:44.472  3076  3076 I JarvisTest: status: Ich höre …
+12-20 16:57:44.505  3076  3076 I JarvisTest: status: Ich höre … sprich jetzt
+12-20 16:57:46.732  3076  3076 I JarvisTest: test-cmd: Antworte Linn, bin gleich da
+12-20 16:57:46.744  3076  3076 I JarvisTest: du: Antworte Linn, bin gleich da
+12-20 16:57:46.745  3076  3076 I JarvisTest: status: „Antworte Linn, bin gleich da“ – denke nach …
+12-20 16:57:46.755  3076  3076 I JarvisTest: jarvis: Ich schicke an Lynn ❤️: bin gleich da. Senden?
+12-20 16:57:46.755  3076  3076 I JarvisTest: status: Jarvis: Ich schicke an Lynn ❤️: bin gleich da. Senden?
+12-20 16:57:51.698  3076  3076 I JarvisTest: status: Ich höre …
+12-20 16:57:51.731  3076  3076 I JarvisTest: status: Ich höre … sprich jetzt
+12-20 16:57:52.754  3076  3076 I JarvisTest: test-cmd: ja
+12-20 16:57:52.761  3076  3076 I JarvisTest: du: ja
+12-20 16:57:52.762  3076  3076 I JarvisTest: status: „ja“ – denke nach …
+12-20 16:57:52.774  3076  6616 I JarvisTest: messages: TestChat „Lynn ❤️“ (mit Antwort-Knopf)
+12-20 16:57:52.776  3076  3076 I JarvisTest: jarvis: Gesendet an Lynn ❤️ (TestChat).
+12-20 16:57:52.776  3076  3076 I JarvisTest: status: Jarvis: Gesendet an Lynn ❤️ (TestChat).
+12-20 16:57:52.781  3076  3076 I JarvisTest: test-reply: bin gleich da
+12-20 16:57:56.075  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:57:58.778  7604  7604 I JarvisTest: === Nachricht diktieren ===
+12-20 16:57:58.795  3076  3076 I JarvisTest: test-cmd: Nachricht schreiben
+12-20 16:57:58.911  3076  3076 I JarvisTest: du: Nachricht schreiben
+12-20 16:57:58.912  3076  3076 I JarvisTest: status: „Nachricht schreiben“ – denke nach …
+12-20 16:57:58.916  3076  3076 I JarvisTest: jarvis: An wen?
+12-20 16:57:58.916  3076  3076 I JarvisTest: status: Jarvis: An wen?
+12-20 16:58:00.281  3076  3076 I JarvisTest: status: Ich höre …
+12-20 16:58:00.300  3076  3076 I JarvisTest: status: Ich höre … sprich jetzt
+12-20 16:58:03.818  3076  3076 I JarvisTest: test-cmd: Linn
+12-20 16:58:03.828  3076  3076 I JarvisTest: du: Linn
+12-20 16:58:03.828  3076  3076 I JarvisTest: status: „Linn“ – denke nach …
+12-20 16:58:03.858  3076  3076 I JarvisTest: jarvis: Was soll ich Lynn ❤️ schreiben?
+12-20 16:58:03.858  3076  3076 I JarvisTest: status: Jarvis: Was soll ich Lynn ❤️ schreiben?
+12-20 16:58:07.002  3076  3076 I JarvisTest: status: Ich höre …
+12-20 16:58:07.036  3076  3076 I JarvisTest: status: Ich höre … sprich jetzt
+12-20 16:58:08.841  3076  3076 I JarvisTest: test-cmd: Neue Idee, lass uns später telefonieren
+12-20 16:58:08.845  3076  3076 I JarvisTest: du: Neue Idee, lass uns später telefonieren
+12-20 16:58:08.845  3076  3076 I JarvisTest: status: „Neue Idee, lass uns später telefonieren“ – denke nach …
+12-20 16:58:08.859  3076  3076 I JarvisTest: jarvis: Ich schicke an Lynn ❤️: Neue Idee, lass uns später telefonieren. Senden?
+12-20 16:58:08.859  3076  3076 I JarvisTest: status: Jarvis: Ich schicke an Lynn ❤️: Neue Idee, lass uns später telefonieren. Senden?
+12-20 16:58:13.866  3076  3076 I JarvisTest: test-cmd: ja
+12-20 16:58:13.946  3076  3076 I JarvisTest: du: ja
+12-20 16:58:13.946  3076  3076 I JarvisTest: status: „ja“ – denke nach …
+12-20 16:58:13.955  3076  6616 I JarvisTest: messages: TestChat „Lynn ❤️“ (mit Antwort-Knopf)
+12-20 16:58:13.955  3076  3076 I JarvisTest: jarvis: Gesendet an Lynn ❤️ (TestChat).
+12-20 16:58:13.956  3076  3076 I JarvisTest: status: Jarvis: Gesendet an Lynn ❤️ (TestChat).
+12-20 16:58:13.957  3076  3076 I JarvisTest: test-reply: Neue Idee, lass uns später telefonieren
+12-20 16:58:17.046  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:58:19.883  7728  7728 I JarvisTest: === Systembereich oeffnen ===
+12-20 16:58:19.898  3076  3076 I JarvisTest: test-cmd: Öffne Bluetooth
+12-20 16:58:20.087  3076  3076 I JarvisTest: du: Öffne Bluetooth
+12-20 16:58:20.089  3076  3076 I JarvisTest: status: „Öffne Bluetooth“ – denke nach …
+12-20 16:58:20.108  3076  3076 I JarvisTest: jarvis: Bluetooth geöffnet.
+12-20 16:58:20.108  3076  3076 I JarvisTest: status: Jarvis: Bluetooth geöffnet.
+12-20 16:58:21.860  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:58:25.782  3076  3076 I JarvisTest: fullscreen: statusBar=false navBar=false
+12-20 16:58:27.937  7804  7804 I JarvisTest: === Stimme und Sprache ===
+12-20 16:58:27.952  3076  3076 I JarvisTest: test-cmd: __settings lang=en-US;rate=1.5;pitch=0.8
+12-20 16:58:27.953  3076  3076 I JarvisTest: test-settings: {"geminiKey":"","geminiModel":"","apiKey":"","model":"","home":"","work":"","announce":false,"useAi":true,"lang":"en-US","voice":"","rate":1.5,"pitch":0.800000011920929}
+12-20 16:58:28.339  3076  3076 I JarvisTest: applyVoice: lang=en-US voice=en-US-language rate=1.5 pitch=0.8
+12-20 16:58:30.974  3076  3076 I JarvisTest: test-cmd: Wie spät ist es
+12-20 16:58:31.099  3076  3076 I JarvisTest: du: Wie spät ist es
+12-20 16:58:31.100  3076  3076 I JarvisTest: status: „Wie spät ist es“ – denke nach …
+12-20 16:58:31.104  3076  3076 I JarvisTest: jarvis: Es ist 16:58 Uhr.
+12-20 16:58:31.104  3076  3076 I JarvisTest: status: Jarvis: Es ist 16:58 Uhr.
+12-20 16:58:32.806  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:58:38.996  3076  3076 I JarvisTest: test-cmd: __settings lang=de-DE;voice=de-de-x-deb-local;rate=1.0;pitch=1.0
+12-20 16:58:38.997  3076  3076 I JarvisTest: test-settings: {"geminiKey":"","geminiModel":"","apiKey":"","model":"","home":"","work":"","announce":false,"useAi":true,"lang":"de-DE","voice":"de-de-x-deb-local","rate":1,"pitch":1}
+12-20 16:58:39.523  3076  3076 I JarvisTest: applyVoice: lang=de-DE voice=de-de-x-deb-local rate=1.0 pitch=1.0
+12-20 16:58:42.023  3076  3076 I JarvisTest: test-cmd: Wie spät ist es
+12-20 16:58:42.253  3076  3076 I JarvisTest: du: Wie spät ist es
+12-20 16:58:42.255  3076  3076 I JarvisTest: status: „Wie spät ist es“ – denke nach …
+12-20 16:58:42.263  3076  3076 I JarvisTest: jarvis: Es ist 16:58 Uhr.
+12-20 16:58:42.264  3076  3076 I JarvisTest: status: Jarvis: Es ist 16:58 Uhr.
+12-20 16:58:44.966  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:58:49.044  3076  3076 I JarvisTest: test-cmd: __settings voice=;rate=1.0;pitch=1.0
+12-20 16:58:49.044  3076  3076 I JarvisTest: test-settings: {"geminiKey":"","geminiModel":"","apiKey":"","model":"","home":"","work":"","announce":false,"useAi":true,"lang":"de-DE","voice":"","rate":1,"pitch":1}
+12-20 16:58:49.391  3076  3076 I JarvisTest: applyVoice: lang=de-DE voice=de-DE-language rate=1.0 pitch=1.0
+12-20 16:58:52.060  7877  7877 I JarvisTest: === KI aus mit Schlüssel ===
+12-20 16:58:52.075  3076  3076 I JarvisTest: test-cmd: __settings geminiKey=AIzaTEST123;useAi=false
+12-20 16:58:52.076  3076  3076 I JarvisTest: test-settings: {"geminiKey":"••••T123","geminiModel":"","apiKey":"","model":"","home":"","work":"","announce":false,"useAi":false,"lang":"de-DE","voice":"","rate":1,"pitch":1}
+12-20 16:58:52.431  3076  3076 I JarvisTest: applyVoice: lang=de-DE voice=de-DE-language rate=1.0 pitch=1.0
+12-20 16:58:54.098  3076  3076 I JarvisTest: test-cmd: Wie spät ist es
+12-20 16:58:54.202  3076  3076 I JarvisTest: du: Wie spät ist es
+12-20 16:58:54.203  3076  3076 I JarvisTest: status: „Wie spät ist es“ – denke nach …
+12-20 16:58:54.207  3076  3076 I JarvisTest: jarvis: Es ist 16:58 Uhr.
+12-20 16:58:54.207  3076  3076 I JarvisTest: status: Jarvis: Es ist 16:58 Uhr.
+12-20 16:58:57.122  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:59:01.113  7909  7909 I JarvisTest: === KI an mit falschem Schlüssel ===
+12-20 16:59:01.128  3076  3076 I JarvisTest: test-cmd: __settings useAi=true
+12-20 16:59:01.128  3076  3076 I JarvisTest: test-settings: {"geminiKey":"••••T123","geminiModel":"","apiKey":"","model":"","home":"","work":"","announce":false,"useAi":true,"lang":"de-DE","voice":"","rate":1,"pitch":1}
+12-20 16:59:01.445  3076  3076 I JarvisTest: applyVoice: lang=de-DE voice=de-DE-language rate=1.0 pitch=1.0
+12-20 16:59:03.152  3076  3076 I JarvisTest: test-cmd: Stell einen Timer auf 2 Minuten
+12-20 16:59:03.357  3076  3076 I JarvisTest: du: Stell einen Timer auf 2 Minuten
+12-20 16:59:03.358  3076  3076 I JarvisTest: status: „Stell einen Timer auf 2 Minuten“ – denke nach …
+12-20 16:59:03.369  3076  6616 I JarvisTest: brain: schnell ohne KI
+12-20 16:59:03.371  3076  3076 I JarvisTest: jarvis: Timer auf 2 Minuten gestellt.
+12-20 16:59:03.371  3076  3076 I JarvisTest: status: Jarvis: Timer auf 2 Minuten gestellt.
+12-20 16:59:04.248  3076  3076 I JarvisTest: fullscreen: statusBar=false navBar=false
+12-20 16:59:06.285  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:59:09.173  3076  3076 I JarvisTest: test-cmd: Erzähl mir einen Witz
+12-20 16:59:09.331  3076  3076 I JarvisTest: du: Erzähl mir einen Witz
+12-20 16:59:09.332  3076  3076 I JarvisTest: status: „Erzähl mir einen Witz“ – denke nach …
+12-20 16:59:09.942  3076  6616 E JarvisTest: Brain
+12-20 16:59:09.942  3076  6616 E JarvisTest: de.justin.jarvis.ApiException: Der Gemini-Schlüssel stimmt nicht.
+12-20 16:59:09.942  3076  6616 E JarvisTest: 	at de.justin.jarvis.Brain.post(Brain.kt:409)
+12-20 16:59:09.942  3076  6616 E JarvisTest: 	at de.justin.jarvis.Brain.geminiCall(Brain.kt:169)
+12-20 16:59:09.942  3076  6616 E JarvisTest: 	at de.justin.jarvis.Brain.gemini(Brain.kt:119)
+12-20 16:59:09.942  3076  6616 E JarvisTest: 	at de.justin.jarvis.Brain.handle(Brain.kt:95)
+12-20 16:59:09.942  3076  6616 E JarvisTest: 	at de.justin.jarvis.JarvisService.think$lambda$18(JarvisService.kt:447)
+12-20 16:59:09.942  3076  6616 E JarvisTest: 	at de.justin.jarvis.JarvisService.$r8$lambda$YOPrJMxNkT7yW59XND-HrkXspHI(Unknown Source:0)
+12-20 16:59:09.942  3076  6616 E JarvisTest: 	at de.justin.jarvis.JarvisService$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+12-20 16:59:09.942  3076  6616 E JarvisTest: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-20 16:59:09.942  3076  6616 E JarvisTest: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-20 16:59:09.942  3076  6616 E JarvisTest: 	at java.lang.Thread.run(Thread.java:1012)
+12-20 16:59:09.942  3076  3076 I JarvisTest: jarvis: Da ist was schiefgegangen. Der Gemini-Schlüssel stimmt nicht.
+12-20 16:59:09.942  3076  3076 I JarvisTest: status: Jarvis: Da ist was schiefgegangen. Der Gemini-Schlüssel stimmt nicht.
+12-20 16:59:14.456  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 16:59:34.194  3076  3076 I JarvisTest: test-cmd: __settings geminiKey=;useAi=true
+12-20 16:59:34.194  3076  3076 I JarvisTest: test-settings: {"geminiKey":"","geminiModel":"","apiKey":"","model":"","home":"","work":"","announce":false,"useAi":true,"lang":"de-DE","voice":"","rate":1,"pitch":1}
+12-20 16:59:34.504  3076  3076 I JarvisTest: applyVoice: lang=de-DE voice=de-DE-language rate=1.0 pitch=1.0
+12-20 16:59:36.209  7987  7987 I JarvisTest: === Sprechen und Spracherkennung ===
+12-20 16:59:36.226  3076  3076 I JarvisTest: test-cmd: talk
+12-20 16:59:36.549  3076  3076 I JarvisTest: status: Ich höre …
+12-20 16:59:36.572  3076  3076 I JarvisTest: status: Ich höre … sprich jetzt
+12-20 16:59:42.660  3076  3076 I JarvisTest: endpoint: Stille nach dem Sprechen – Aufnahme beendet
+12-20 16:59:42.717  3076  3076 W JarvisTest: Spracherkennung Fehler 7 (Versuch 0)
+12-20 16:59:42.717  3076  3076 I JarvisTest: status: Nichts verstanden
+12-20 16:59:42.727  3076  3076 I JarvisTest: status: Hört auf „Jarvis“
+12-20 17:00:16.244  8060  8060 I JarvisTest: === Stopp waehrend Jarvis spricht ===
+12-20 17:00:16.260  3076  3076 I JarvisTest: test-cmd: Lies meine Nachrichten
+12-20 17:00:16.356  3076  3076 I JarvisTest: du: Lies meine Nachrichten
+12-20 17:00:16.358  3076  3076 I JarvisTest: status: „Lies meine Nachrichten“ – denke nach …
+12-20 17:00:16.367  3076  6616 I JarvisTest: messages: TestChat „Lynn ❤️“ (mit Antwort-Knopf)
+12-20 17:00:16.368  3076  3076 I JarvisTest: jarvis: Lynn ❤️ schreibt: Kommst du heute? Willst du antworten?
+12-20 17:00:16.368  3076  3076 I JarvisTest: status: Jarvis: Lynn ❤️ schreibt: Kommst du heute? Willst du antworten?
+12-20 17:00:17.283  3076  3076 I JarvisTest: test-cmd: Stopp
+12-20 17:00:17.459  3076  3076 I JarvisTest: du: Stopp
+12-20 17:00:17.459  3076  3076 I JarvisTest: quit: Jarvis wird beendet
+12-20 17:00:17.459  3076  3076 I JarvisTest: jarvis: Jarvis beendet.
+12-20 17:00:17.469  3076  3076 I JarvisTest: Dienst beendet
